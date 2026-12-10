@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -119,11 +120,7 @@ fun SplashScreen(onNext: () -> Unit, onSkip: () -> Unit) {
 
             val dy = ((height - 844.dp) * 0.45f).coerceAtLeast(0.dp)
             // Back card (blurred, tilted)
-            Box(
-                Modifier.offset(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy).size(210.dp, 280.dp)
-                    .fadeUp(100, 1000, 60.dp).graphicsLayer { rotationZ = 11f; alpha = 0.75f }.blur(3.dp)
-                    .background(Color(0xFFFFE3CB), RoundedCornerShape(30.dp)),
-            )
+            TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp))
             FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
             BottomCopy(
                 title = "Every idea starts\nwith a note", body = "Write it down in seconds and pin what matters, so nothing slips away.", width = width,
@@ -210,11 +207,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
     HeroBackground(blobsFlipped = true) {
         with(box) {
             val dy = ((height - 844.dp) * 0.4f).coerceAtLeast(0.dp)
-            Box(
-                Modifier.offset(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy).size(230.dp, 250.dp)
-                    .fadeUp(100, 1000, 60.dp).graphicsLayer { rotationZ = 10f; alpha = 0.55f }
-                    .background(Color(0xFFFFE3CB), RoundedCornerShape(30.dp)),
-            )
+            TiltedCard(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy, 230.dp, 250.dp, 10f, Color(0xFFFFE3CB).copy(alpha = 0.55f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp))
             // Search pill with typing animation
             var typed by remember { mutableIntStateOf(0) }
             LaunchedEffect(Unit) { delay(1400); repeat(4) { typed = it + 1; delay(175) } }
@@ -317,8 +310,8 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onSki
                 // Illustration: two tinted cards behind a white sample note
                 val spread = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { delay(500); spread.animateTo(1f, tween(900, easing = SpringyOut)) }
-                Box(Modifier.offset(150.dp, 312.dp + dy).size(170.dp, 228.dp).fadeUp(100, 800).graphicsLayer { rotationZ = 10f * spread.value }.background(Color(0xFFF5A465), RoundedCornerShape(26.dp)))
-                Box(Modifier.offset(69.dp, 308.dp + dy).size(170.dp, 228.dp).fadeUp(200, 800).graphicsLayer { rotationZ = -10f * spread.value }.background(Color(0xFFFFE3CB), RoundedCornerShape(26.dp)))
+                TiltedCard(150.dp, 312.dp + dy, 170.dp, 228.dp, 10f, Color(0xFFF5A465), 26.dp, Modifier.fadeUp(100, 800), { spread.value })
+                TiltedCard(69.dp, 308.dp + dy, 170.dp, 228.dp, -10f, Color(0xFFFFE3CB), 26.dp, Modifier.fadeUp(200, 800), { spread.value })
                 WelcomeCard(Modifier.offset(96.dp, 318.dp + dy))
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp + com.nsa.notes.ui.navBottom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlineButton(onGoogle, Modifier.fadeUp(600, 600), 60.dp) {
@@ -358,4 +351,22 @@ private fun LineBar2(fraction: Float, delayMs: Int, color: Color) {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(delayMs.toLong()); p.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
     Box(Modifier.fillMaxWidth(fraction).height(9.dp).graphicsLayer { scaleX = p.value; transformOrigin = TransformOrigin(0f, 0.5f) }.background(color, RoundedCornerShape(5.dp)))
+}
+
+
+/**
+ * A rotated rounded card drawn inside an inflated node so the rotation is never clipped to the
+ * unrotated bounds (graphicsLayer rotation + alpha clips to the node on Skia/iOS and Android).
+ */
+@Composable
+fun TiltedCard(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, angle: Float, color: Color, radius: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, progress: () -> Float = { 1f }) {
+    val pad = 80.dp
+    Box(
+        modifier.offset(x - pad, y - pad).size(w + pad * 2, h + pad * 2).drawBehind {
+            val p = pad.toPx()
+            rotate(angle * progress(), pivot = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)) {
+                drawRoundRect(color, androidx.compose.ui.geometry.Offset(p, p), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()), androidx.compose.ui.geometry.CornerRadius(radius.toPx()))
+            }
+        },
+    )
 }

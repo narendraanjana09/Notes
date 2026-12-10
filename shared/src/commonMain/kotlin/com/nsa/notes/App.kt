@@ -90,7 +90,9 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val enterHome = { vm.finishOnboarding(); nav.reset("home") }
     val afterAuth = { vm.finishOnboarding(); nav.reset("home") }
 
-    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val ad = com.nsa.notes.ui.Adaptive.of(maxWidth.value)
+        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad) {
         AnimatedContent(
             targetState = top, label = "nav",
             transitionSpec = {
@@ -117,7 +119,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             if (!fullBleed) com.nsa.notes.ui.Backdrop()
             androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalSkipBackdrop provides !fullBleed) {
-            Box(if (fullBleed) Modifier.fillMaxSize() else Modifier.widthIn(max = if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/")) 960.dp else 560.dp).fillMaxSize()) {
+            Box(if (fullBleed) Modifier.fillMaxSize() else Modifier.widthIn(max = if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/")) ad.listWidth else ad.formWidth).fillMaxSize()) {
                 when {
                     route == "intro" -> IntroScreen { if (s.onboardingDone) nav.reset("home") else nav.reset("splash") }
                     route == "splash" -> SplashScreen({ nav.push("onboarding") }, { nav.reset("welcome") })
@@ -158,11 +160,12 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             }
             }
         }
-        if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp))
+        if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp.coerceAtMost(ad.listWidth)))
         Toast(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = (110 + 0).dp))
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })
         ConfirmDialog(confirmSignOut, "Sign out of your account? Your notes stay on this device.", "Sign out", { confirmSignOut = false; vm.signOut { vm.toast("Signed out") } }, { confirmSignOut = false })
         ConfirmDialog(confirmClear, "Delete all your data and sign out? This can't be undone.", "Delete all", { confirmClear = false; vm.clearAllData { nav.reset("intro") } }, { confirmClear = false })
+        }
     }
 }
 

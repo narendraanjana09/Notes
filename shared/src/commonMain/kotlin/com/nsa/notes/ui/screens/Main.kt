@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import com.nsa.notes.ui.Adaptive
+import com.nsa.notes.ui.LocalAdaptive
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -163,7 +165,7 @@ private fun style(family: androidx.compose.ui.text.font.FontFamily, size: Float,
 // ---------- home ----------
 
 fun columnsFor(widthDp: Float, settings: AppSettings): Int =
-    if (settings.viewMode == ViewMode.List) 1 else maxOf(2, ((widthDp - 48f + 12f) / 172f).toInt()).coerceAtMost(5)
+    if (settings.viewMode == ViewMode.List) 1 else Adaptive.of(widthDp).gridColumns
 
 fun sortNotes(list: List<NoteEntity>, mode: SortMode): List<NoteEntity> {
     val base = when (mode) {
@@ -201,13 +203,13 @@ fun HomeScreen(
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val cols = columnsFor(maxWidth.value, settings)
             Column(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = safeTop(48.dp) - 8.dp)) {
+                Column(Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = safeTop(48.dp) - 8.dp)) {
                     T(todayHeader(), 15f, FontWeight.SemiBold, c.ink2, Modifier.fadeUp(50))
                     Display("Your notes", 38f, c.ink, Modifier.padding(top = 2.dp).fadeUp(100, 700), 1.1f)
                     SearchField(query, { query = it }, "Search notes", Modifier.padding(top = 24.dp))
                 }
                 LazyRow(
-                    Modifier.padding(top = 17.dp).fadeUp(200), contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.padding(top = 17.dp).fadeUp(200), contentPadding = PaddingValues(horizontal = LocalAdaptive.current.margin), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item { FilterChip("All", Ico.GridAll, filter == "all", 2.2f) { filter = "all" } }
                     item { FilterChip("Pinned", Ico.Pin, filter == "pinned", 2.2f) { filter = "pinned" } }
@@ -220,7 +222,7 @@ fun HomeScreen(
                     } else {
                         LazyVerticalStaggeredGrid(
                             StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 190.dp + navBottom()),
+                            contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = 190.dp + navBottom()),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 12.dp,
                         ) {
                             items(visible.size, key = { visible[it].id }) { i ->
@@ -260,7 +262,7 @@ private fun EmptyNotes(filtered: Boolean) {
     val spark by tw.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), "spark")
     val dot by tw.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Reverse), "dot")
     val tilt by tw.animateFloat(-1.5f, 1.5f, infiniteRepeatable(tween(2400, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), "tilt")
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).fadeUp(250), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalAdaptive.current.margin).fadeUp(250), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(220.dp, 204.dp).graphicsLayer { translationY = dy.dp.toPx() }) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val k = size.width / 220f
@@ -313,7 +315,7 @@ fun NotesListScreen(
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val cols = columnsFor(maxWidth.value, settings)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Column(Modifier.weight(1f)) {
                         T(subtitle, 13f, FontWeight.SemiBold, c.ink2)
@@ -329,7 +331,7 @@ fun NotesListScreen(
                         }
                     } else LazyVerticalStaggeredGrid(
                         StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 40.dp + navBottom()),
+                        contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = 40.dp + navBottom()),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 12.dp,
                     ) {
                         items(sorted.size, key = { sorted[it].id }) { i -> val n = sorted[i]; NoteCard(n, folderById[n.folderId], settings.showPreviews, i, { onOpenNote(n.id) }) }
@@ -357,7 +359,7 @@ fun FoldersScreen(
             val cols = maxOf(2, ((maxWidth.value - 48f + 10f) / 170f).toInt()).coerceAtMost(5)
             LazyVerticalStaggeredGrid(
                 StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = safeTop(40.dp), bottom = 190.dp + navBottom()),
+                contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = safeTop(40.dp), bottom = 190.dp + navBottom()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 10.dp,
             ) {
                 item(span = StaggeredGridItemSpan.FullLine) {
