@@ -117,14 +117,14 @@ fun SplashScreen(onNext: () -> Unit, onSkip: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { T("Skip", 15f, FontWeight.Bold, Ink) }
 
-            val topShift = safeTop(0.dp) - 0.dp
+            val dy = ((height - 844.dp) * 0.45f).coerceAtLeast(0.dp)
             // Back card (blurred, tilted)
             Box(
-                Modifier.offset(180.dp.coerceAtMost(width - 100.dp), 130.dp).size(210.dp, 280.dp)
+                Modifier.offset(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy).size(210.dp, 280.dp)
                     .fadeUp(100, 1000, 60.dp).graphicsLayer { rotationZ = 11f; alpha = 0.75f }.blur(3.dp)
                     .background(Color(0xFFFFE3CB), RoundedCornerShape(30.dp)),
             )
-            FloatingNoteCard(Modifier.offset(62.dp, 98.dp))
+            FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
             BottomCopy(
                 title = "Every idea starts\nwith a note", body = "Write it down in seconds and pin what matters, so nothing slips away.", width = width,
                 modifier = Modifier.align(Alignment.BottomStart),
@@ -209,8 +209,9 @@ private fun Caret(startDelay: Int) {
 fun OrganiseScreen(onGetStarted: () -> Unit) {
     HeroBackground(blobsFlipped = true) {
         with(box) {
+            val dy = ((height - 844.dp) * 0.4f).coerceAtLeast(0.dp)
             Box(
-                Modifier.offset(150.dp.coerceAtMost(width - 120.dp), 208.dp).size(230.dp, 250.dp)
+                Modifier.offset(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy).size(230.dp, 250.dp)
                     .fadeUp(100, 1000, 60.dp).graphicsLayer { rotationZ = 10f; alpha = 0.55f }
                     .background(Color(0xFFFFE3CB), RoundedCornerShape(30.dp)),
             )
@@ -218,7 +219,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             var typed by remember { mutableIntStateOf(0) }
             LaunchedEffect(Unit) { delay(1400); repeat(4) { typed = it + 1; delay(175) } }
             Row(
-                Modifier.offset(36.dp, 98.dp).width(width - 72.dp).height(56.dp).fadeUp(200, 800, 60.dp)
+                Modifier.offset(36.dp, 98.dp + dy).width(width - 72.dp).height(56.dp).fadeUp(200, 800, 60.dp)
                     .shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = Color(0x593C1400), spotColor = Color(0x593C1400))
                     .background(Cream, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -231,7 +232,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             val selected = remember { Animatable(0f) }
             LaunchedEffect(Unit) { delay(1900); selected.animateTo(1f, tween(400)) }
             Column(
-                Modifier.offset(36.dp, 182.dp).width(width - 72.dp).fadeUp(400, 900, 60.dp)
+                Modifier.offset(36.dp, 182.dp + dy).width(width - 72.dp).fadeUp(400, 900, 60.dp)
                     .shadow(40.dp, RoundedCornerShape(30.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
                     .background(Cream, RoundedCornerShape(30.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -249,7 +250,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             val bob = rememberInfiniteTransition(label = "bob")
             val bobT by bob.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, delayMillis = 3000, easing = FastOutSlowInEasing), RepeatMode.Reverse), "bob")
             Column(
-                Modifier.offset(36.dp, 362.dp).width(width - 72.dp).fadeUp(2100, 900, 60.dp).graphicsLayer { translationY = -7.dp.toPx() * bobT }
+                Modifier.offset(36.dp, 362.dp + dy).width(width - 72.dp).fadeUp(2100, 900, 60.dp).graphicsLayer { translationY = -7.dp.toPx() * bobT }
                     .shadow(30.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
                     .background(Cream, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 16.dp),
             ) {
@@ -303,6 +304,7 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onSki
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val stageW = minOf(maxWidth, 480.dp)
+            val dy = ((maxHeight - 844.dp) * 0.3f).coerceAtLeast(0.dp)
             Box(Modifier.align(Alignment.TopCenter).width(stageW).fillMaxSize()) {
                 IconButton(Ico.BackBold, onBack, Modifier.offset(16.dp, safeTop(28.dp)), 44.dp, 22.dp, c.ink, 2.6f, if (c.dark) c.peach else Color(0xFFF6E7D8))
                 Box(Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = safeTop(28.dp)).height(44.dp).clip(RoundedCornerShape(22.dp)).pressable(onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
@@ -315,9 +317,9 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onSki
                 // Illustration: two tinted cards behind a white sample note
                 val spread = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { delay(500); spread.animateTo(1f, tween(900, easing = SpringyOut)) }
-                Box(Modifier.offset(150.dp, 312.dp).size(170.dp, 228.dp).fadeUp(100, 800).graphicsLayer { rotationZ = 10f * spread.value }.background(Color(0xFFF5A465), RoundedCornerShape(26.dp)))
-                Box(Modifier.offset(69.dp, 308.dp).size(170.dp, 228.dp).fadeUp(200, 800).graphicsLayer { rotationZ = -10f * spread.value }.background(Color(0xFFFFE3CB), RoundedCornerShape(26.dp)))
-                WelcomeCard(Modifier.offset(96.dp, 318.dp))
+                Box(Modifier.offset(150.dp, 312.dp + dy).size(170.dp, 228.dp).fadeUp(100, 800).graphicsLayer { rotationZ = 10f * spread.value }.background(Color(0xFFF5A465), RoundedCornerShape(26.dp)))
+                Box(Modifier.offset(69.dp, 308.dp + dy).size(170.dp, 228.dp).fadeUp(200, 800).graphicsLayer { rotationZ = -10f * spread.value }.background(Color(0xFFFFE3CB), RoundedCornerShape(26.dp)))
+                WelcomeCard(Modifier.offset(96.dp, 318.dp + dy))
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp + com.nsa.notes.ui.navBottom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlineButton(onGoogle, Modifier.fadeUp(600, 600), 60.dp) {
                         if (busy) T("Signing in…", 17f, FontWeight.Bold, c.ink) else {

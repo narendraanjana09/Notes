@@ -145,8 +145,11 @@ private val blobPaths = listOf(
 )
 
 /** The page backdrop: cream with a warm gradient wash and four soft blobs (the design's inline SVG). */
+val LocalSkipBackdrop = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 fun Backdrop(modifier: Modifier = Modifier) {
+    if (LocalSkipBackdrop.current) return
     val c = N.c
     val paths = remember { blobPaths.map { PathParser().parsePathString(it).toPath() } }
     Canvas(modifier.fillMaxSize()) {

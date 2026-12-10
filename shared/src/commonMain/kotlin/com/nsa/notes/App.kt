@@ -13,7 +13,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,7 +113,11 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             val type = N.t
             val bump = route == "splash" || route == "onboarding" || route == "welcome" || route == "home" || route == "folders"
             androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalType provides (if (bump) com.nsa.notes.ui.NotesType(type.jakartaMid, type.poppins, type.jakartaMid) else type)) {
-            Box(Modifier.fillMaxSize()) {
+            val fullBleed = route == "intro" || route == "splash" || route == "onboarding" || route == "welcome"
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            if (!fullBleed) com.nsa.notes.ui.Backdrop()
+            androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalSkipBackdrop provides !fullBleed) {
+            Box(if (fullBleed) Modifier.fillMaxSize() else Modifier.widthIn(max = if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/")) 960.dp else 560.dp).fillMaxSize()) {
                 when {
                     route == "intro" -> IntroScreen { if (s.onboardingDone) nav.reset("home") else nav.reset("splash") }
                     route == "splash" -> SplashScreen({ nav.push("onboarding") }, { nav.reset("welcome") })
@@ -149,8 +155,10 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                 }
             }
             }
+            }
+            }
         }
-        if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter))
+        if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp))
         Toast(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = (110 + 0).dp))
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })
         ConfirmDialog(confirmSignOut, "Sign out of your account? Your notes stay on this device.", "Sign out", { confirmSignOut = false; vm.signOut { vm.toast("Signed out") } }, { confirmSignOut = false })
