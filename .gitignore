@@ -13,3 +13,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+local.properties
+
+build/
+build-device/
+build-sim/
+.kotlin/
+xcuserdata/
+*.xcuserstate
