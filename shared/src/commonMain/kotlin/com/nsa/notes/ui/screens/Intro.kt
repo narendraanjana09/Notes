@@ -134,7 +134,7 @@ fun IntroScreen(onDone: () -> Unit) {
             val base = if (c.dark) c.peach else Color(0xFFB9560F)
             val x = -160f + 520f * p
             androidx.compose.foundation.text.BasicText(
-                "Nikita Anjana",
+                "Nikita Aanjna",
                 m(credit3),
                 style = style(N.t.poppins, 14f, FontWeight.SemiBold, base, 0.4f).copy(
                     brush = Brush.linearGradient(listOf(base, base, Color(0xFFFFD9A8), Color(0xFFFFFFFF), Color(0xFFFFD9A8), base, base), Offset(x, 0f), Offset(x + 140f, 40f)),
