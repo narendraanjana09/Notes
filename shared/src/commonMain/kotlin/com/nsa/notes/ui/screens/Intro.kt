@@ -88,7 +88,6 @@ fun IntroScreen(onDone: () -> Unit) {
     val credit1 = remember { Animatable(0f) }
     val credit2 = remember { Animatable(0f) }
     val credit3 = remember { Animatable(0f) }
-    val fw = remember { Animatable(0f) }
     val exit = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         coroutineScope {
@@ -99,7 +98,6 @@ fun IntroScreen(onDone: () -> Unit) {
             launch { delay(450); credit1.animateTo(1f, tween(500, easing = Out5)) }
             launch { delay(600); credit2.animateTo(1f, tween(500, easing = Out5)) }
             launch { delay(750); credit3.animateTo(1f, tween(500, easing = Out5)) }
-            launch { delay(800); fw.animateTo(1f, tween(2600, easing = androidx.compose.animation.core.LinearEasing)) }
         }
         delay(500)
         exit.animateTo(1f, tween(260))
@@ -120,7 +118,6 @@ fun IntroScreen(onDone: () -> Unit) {
             BrandMark(Modifier.size(112.dp).graphicsLayer { scaleX = logo.value; scaleY = logo.value; rotationZ = tilt.value; alpha = (logo.value * 2f).coerceIn(0f, 1f) })
             T("Notes", 40f, FontWeight.ExtraBold, c.ink, Modifier.padding(top = 26.dp).graphicsLayer { alpha = word.value; translationY = (1f - word.value) * 22f }, letterSpacing = -1f, family = N.t.poppins)
         }
-        Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - exit.value }) { fireworks(fw.value) }
         androidx.compose.foundation.layout.Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp + com.nsa.notes.ui.navBottom()).graphicsLayer { alpha = 1f - exit.value },
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -140,32 +137,6 @@ fun IntroScreen(onDone: () -> Unit) {
                     brush = Brush.linearGradient(listOf(base, base, Color(0xFFFFD9A8), Color(0xFFFFFFFF), Color(0xFFFFD9A8), base, base), Offset(x, 0f), Offset(x + 140f, 40f)),
                 ),
             )
-        }
-    }
-}
-
-
-
-private val FireColors = listOf(Color(0xFFED6A23), Color(0xFFFFB074), Color(0xFFF2B93B), Color(0xFFD9511A))
-
-/** Three small staggered bursts near the bottom of the screen; [t] runs 0..1 over the whole show. */
-private fun DrawScope.fireworks(t: Float) {
-    if (t <= 0f) return
-    val bursts = listOf(Triple(0.2f, 0.85f, 0f), Triple(0.8f, 0.87f, 0.22f), Triple(0.5f, 0.8f, 0.45f))
-    bursts.forEachIndexed { bi, (fx, fy, start) ->
-        val local = ((t - start) / 0.45f).coerceIn(0f, 1f)
-        if (local <= 0f || local >= 1f) return@forEachIndexed
-        val e = 1f - (1f - local) * (1f - local) * (1f - local)
-        val cx = size.width * fx; val cy = size.height * fy
-        val n = 14
-        for (i in 0 until n) {
-            val a = (i.toFloat() / n) * 6.2831855f + bi * 0.3f
-            val reach = (if (i % 2 == 0) 40.dp else 26.dp).toPx() * e
-            val from = reach * 0.45f
-            val col = FireColors[(i + bi) % FireColors.size].copy(alpha = (1f - local) * 0.95f)
-            val dx = kotlin.math.cos(a); val dy = kotlin.math.sin(a)
-            drawLine(col, Offset(cx + dx * from, cy + dy * from), Offset(cx + dx * reach, cy + dy * reach), 1.8.dp.toPx(), StrokeCap.Round)
-            drawCircle(col, 1.4.dp.toPx() * (1f - local * 0.5f), Offset(cx + dx * (reach + 6.dp.toPx() * e), cy + dy * (reach + 6.dp.toPx() * e + 8.dp.toPx() * local)))
         }
     }
 }
