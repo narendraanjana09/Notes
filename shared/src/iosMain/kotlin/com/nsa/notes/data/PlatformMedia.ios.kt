@@ -21,12 +21,13 @@ import platform.Foundation.writeToFile
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
-import platform.UIKit.UIImagePickerController
-import platform.UIKit.UIImagePickerControllerDelegateProtocol
-import platform.UIKit.UIImagePickerControllerOriginalImage
-import platform.UIKit.UIImagePickerControllerSourceType
-import platform.UIKit.UINavigationControllerDelegateProtocol
+import platform.PhotosUI.PHPickerConfiguration
+import platform.PhotosUI.PHPickerFilter
+import platform.PhotosUI.PHPickerResult
+import platform.PhotosUI.PHPickerViewController
+import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
 import platform.darwin.NSObject
+import kotlinx.coroutines.launch
 import platform.posix.memcpy
 
 private fun imagesDir(): String {
@@ -43,33 +44,39 @@ internal fun documentsPathForMedia(): String {
     return requireNotNull(url?.path)
 }
 
-private class PickerDelegate(val onImage: (UIImage?) -> Unit) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
-    override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
-        val img = didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage] as? UIImage
+private class PhotoPickerDelegate(val onImage: (UIImage?) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
+    override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
         picker.dismissViewControllerAnimated(true, null)
-        onImage(img)
-    }
-
-    override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
-        picker.dismissViewControllerAnimated(true, null)
+        val result = didFinishPicking.firstOrNull() as? PHPickerResult
+        val provider = result?.itemProvider
+        if (provider == null) { onImage(null); return }
+        provider.loadDataRepresentationForTypeIdentifier("public.image") { data, _ ->
+            onImage(data?.let { UIImage.imageWithData(it) })
+        }
     }
 }
 
-private val keepAlive = mutableListOf<PickerDelegate>()
+private val keepAlive = mutableListOf<PhotoPickerDelegate>()
 
+/** PHPicker runs out of process: it opens instantly and needs no photo-library permission. */
 @Composable
 actual fun rememberImagePicker(onPicked: (String) -> Unit): () -> Unit = remember {
     {
         val root = UIApplication.sharedApplication.keyWindow?.rootViewController
         if (root != null) {
-            val picker = UIImagePickerController()
-            picker.sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary
-            val delegate = PickerDelegate { img ->
-                val data = img?.let { UIImageJPEGRepresentation(it, 0.85) }
-                if (data != null) {
-                    val name = "img_${nowMillis()}.jpg"
-                    data.writeToFile(imagesDir() + "/" + name, atomically = true)
-                    onPicked(name)
+            val config = PHPickerConfiguration()
+            config.selectionLimit = 1
+            config.filter = PHPickerFilter.imagesFilter
+            val picker = PHPickerViewController(config)
+            val delegate = PhotoPickerDelegate { img ->
+                // Encode off the main thread so the sheet closes and the UI stays responsive.
+                kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
+                    val data = img?.let { UIImageJPEGRepresentation(it, 0.85) }
+                    if (data != null) {
+                        val name = "img_${nowMillis()}.jpg"
+                        data.writeToFile(imagesDir() + "/" + name, atomically = true)
+                        withContext(Dispatchers.Main) { onPicked(name) }
+                    }
                 }
                 keepAlive.clear()
             }
