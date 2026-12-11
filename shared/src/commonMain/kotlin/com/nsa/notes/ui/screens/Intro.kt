@@ -95,9 +95,9 @@ fun IntroScreen(onDone: () -> Unit) {
             launch { tilt.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 120f)) }
             launch { glow.animateTo(1f, tween(1100, easing = Out5)) }
             launch { delay(420); word.animateTo(1f, tween(650, easing = Out5)) }
-            launch { delay(450); credit1.animateTo(1f, tween(500, easing = Out5)) }
-            launch { delay(600); credit2.animateTo(1f, tween(500, easing = Out5)) }
-            launch { delay(750); credit3.animateTo(1f, tween(500, easing = Out5)) }
+            launch { delay(120); credit1.animateTo(1f, tween(450, easing = Out5)) }
+            launch { delay(220); credit2.animateTo(1f, tween(450, easing = Out5)) }
+            launch { delay(320); credit3.animateTo(1f, tween(450, easing = Out5)) }
         }
         delay(500)
         exit.animateTo(1f, tween(260))
@@ -126,7 +126,7 @@ fun IntroScreen(onDone: () -> Unit) {
             T("Design", 13f, FontWeight.Medium, c.muted, m(credit1), letterSpacing = 0.6f, family = N.t.poppins)
             T("by", 13f, FontWeight.Medium, c.muted, m(credit2), letterSpacing = 0.6f, family = N.t.poppins)
             val shine = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { delay(1500); shine.animateTo(1f, tween(1400, easing = androidx.compose.animation.core.LinearEasing)) }
+            LaunchedEffect(Unit) { delay(800); shine.animateTo(1f, tween(1400, easing = androidx.compose.animation.core.LinearEasing)) }
             val p = shine.value
             val base = if (c.dark) c.peach else Color(0xFFB9560F)
             val x = -160f + 520f * p
