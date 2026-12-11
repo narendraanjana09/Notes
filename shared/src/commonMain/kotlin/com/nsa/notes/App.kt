@@ -57,8 +57,10 @@ fun App() {
 
 @Composable
 private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
-    val start = "intro"
+    val start = if (s.onboardingDone) "home" else "intro"
     val nav = rememberNav(start)
+    var playEntrance by remember { mutableStateOf(!s.onboardingDone) }
+    if (!s.onboardingDone && !playEntrance) playEntrance = true
     val notes by vm.notes.collectAsState()
     val trash by vm.trash.collectAsState()
     val folders by vm.folders.collectAsState()
@@ -92,7 +94,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val ad = com.nsa.notes.ui.Adaptive.of(maxWidth.value)
-        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad) {
+        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad, com.nsa.notes.ui.LocalEntrance provides playEntrance) {
         AnimatedContent(
             targetState = top, label = "nav",
             transitionSpec = {

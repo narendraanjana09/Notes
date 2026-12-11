@@ -102,11 +102,15 @@ val SpringyOut = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 /** Gentle ease-out used for screen transitions. */
 val Out5 = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
+/** Entrance micro-animations (fadeUp / pop) play only on the very first run; later launches show screens instantly. */
+val LocalEntrance = androidx.compose.runtime.compositionLocalOf { true }
+
 /** The design's `fade` keyframes: rises 14px while fading in, staggered by [delayMs]. */
 @Composable
 fun Modifier.fadeUp(delayMs: Int = 0, durationMs: Int = 600, distance: Dp = 14.dp): Modifier {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(delayMs.toLong()); progress.animateTo(1f, tween(durationMs, easing = CssEase)) }
+    val play = LocalEntrance.current
+    val progress = remember { Animatable(if (play) 0f else 1f) }
+    LaunchedEffect(Unit) { if (!play) return@LaunchedEffect; delay(delayMs.toLong()); progress.animateTo(1f, tween(durationMs, easing = CssEase)) }
     val px = with(LocalDensity.current) { distance.toPx() }
     return this.graphicsLayer { alpha = progress.value; translationY = (1f - progress.value) * px }
 }
@@ -114,8 +118,10 @@ fun Modifier.fadeUp(delayMs: Int = 0, durationMs: Int = 600, distance: Dp = 14.d
 /** The design's `pop` keyframes (0 → 1.12 → 1) used by FABs and badges. */
 @Composable
 fun Modifier.pop(delayMs: Int = 800, durationMs: Int = 600, overshoot: Float = 1.12f): Modifier {
-    val s = remember { Animatable(0f) }
+    val play = LocalEntrance.current
+    val s = remember { Animatable(if (play) 0f else 1f) }
     LaunchedEffect(Unit) {
+        if (!play) return@LaunchedEffect
         delay(delayMs.toLong())
         s.animateTo(1f, keyframes { this.durationMillis = durationMs; 0f at 0; overshoot at (durationMs * 0.7f).toInt() using SpringyOut; 1f at durationMs using SpringyOut })
     }
