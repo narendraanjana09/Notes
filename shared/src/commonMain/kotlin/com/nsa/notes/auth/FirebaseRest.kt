@@ -82,6 +82,13 @@ class FirebaseAuthRest(private val http: HttpClient) {
             setBody(IdpRequest(postBody = "id_token=$googleIdToken&providerId=google.com"))
         }.orThrow().body()
 
+    suspend fun signInWithApple(appleIdToken: String, rawNonce: String): AuthResponse =
+        http.post("$base/accounts:signInWithIdp") {
+            parameter("key", FirebaseConfig.API_KEY)
+            contentType(ContentType.Application.Json)
+            setBody(IdpRequest(postBody = "id_token=$appleIdToken&providerId=apple.com&nonce=$rawNonce"))
+        }.orThrow().body()
+
     /** Exchanges a refresh token for a fresh ID token, or null if the session is no longer valid. */
     suspend fun refresh(refreshToken: String): Pair<String, String>? {
         val resp = http.post("https://securetoken.googleapis.com/v1/token") {

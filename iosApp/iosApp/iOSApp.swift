@@ -3,6 +3,7 @@ import Shared
 
 @main
 struct iOSApp: App {
+    init() { AppleSignInProvider.register() }
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)

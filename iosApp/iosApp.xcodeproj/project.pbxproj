@@ -8,10 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* iOSApp.swift */; };
+		A10000000000000000000091 /* AppleSignInProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000091 /* AppleSignInProvider.swift */; };
 		A10000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A20000000000000000000091 /* AppleSignInProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInProvider.swift; sourceTree = "<group>"; };
+		A20000000000000000000092 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000001 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -41,6 +44,8 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000001 /* iOSApp.swift */,
+				A20000000000000000000091 /* AppleSignInProvider.swift */,
+				A20000000000000000000092 /* iosApp.entitlements */,
 				A20000000000000000000002 /* Assets.xcassets */,
 				A20000000000000000000003 /* Info.plist */,
 			);
@@ -142,6 +147,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* iOSApp.swift in Sources */,
+				A10000000000000000000091 /* AppleSignInProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -217,6 +223,7 @@
 					"-framework",
 					Shared,
 				);
+				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nsa.notes.ios;
 				PRODUCT_NAME = Notes;
 				SWIFT_VERSION = 5.0;
@@ -251,6 +258,7 @@
 					"-framework",
 					Shared,
 				);
+				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nsa.notes.ios;
 				PRODUCT_NAME = Notes;
 				SWIFT_VERSION = 5.0;

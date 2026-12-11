@@ -124,7 +124,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                     route == "intro" -> IntroScreen { if (s.onboardingDone) nav.reset("home") else nav.reset("splash") }
                     route == "splash" -> SplashScreen({ nav.push("onboarding") }, { nav.reset("welcome") })
                     route == "onboarding" -> OrganiseScreen { nav.push("welcome") }
-                    route == "welcome" -> WelcomeScreen(busy, { if (!nav.pop()) nav.reset("splash") }, { vm.googleSignIn(afterAuth) }, { enterHome() })
+                    route == "welcome" -> WelcomeScreen(busy, { if (!nav.pop()) nav.reset("splash") }, { vm.googleSignIn(afterAuth) }, { vm.appleSignIn(afterAuth) }, { enterHome() })
                     route == "home" -> HomeScreen(notes, folders, s, { nav.push("editor/$it") }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") })
                     route == "folders" -> FoldersScreen(folders, notes, trash.size, { nav.push(it) }, { newFolder = true })
                     route == "profile" -> ProfileScreen(

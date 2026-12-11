@@ -127,6 +127,7 @@ class AppViewModel : ViewModel() {
 
     // ---- auth ----
     fun googleSignIn(onSuccess: () -> Unit) = launchAuth(onSuccess) { c.auth.signInWithGoogle() }
+    fun appleSignIn(onSuccess: () -> Unit) = launchAuth(onSuccess) { c.auth.signInWithApple() }
     fun signOut(onDone: () -> Unit) = viewModelScope.launch { c.auth.signOut(); onDone() }
 
     private fun launchAuth(onSuccess: () -> Unit, call: suspend () -> AuthOutcome) = viewModelScope.launch {

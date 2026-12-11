@@ -17,6 +17,12 @@ class AuthRepository(private val rest: FirebaseAuthRest, private val prefs: Pref
         is GoogleResult.Token -> run { rest.signInWithGoogle(g.idToken) }.persist()
     }
 
+    suspend fun signInWithApple(): AuthOutcome = when (val a = requestAppleIdToken()) {
+        AppleResult.Cancelled -> AuthOutcome.Cancelled
+        is AppleResult.Failure -> AuthOutcome.Error(a.message)
+        is AppleResult.Token -> runCatchingAuth { rest.signInWithApple(a.idToken, a.rawNonce) }
+    }
+
     /** A valid ID token for the signed-in user, refreshing it if needed; null when signed out. */
     suspend fun freshIdToken(): Pair<String, String>? {
         val s = prefs.current()
