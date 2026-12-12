@@ -4,11 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 
 /**
- * Returns a function that opens the system photo picker; once the user chooses a picture it is copied
+ * Returns a function that opens the system photo picker (several pictures allowed); once chosen they are copied
  * (downscaled) into the app's private storage and [onPicked] receives its file name.
  */
 @Composable
-expect fun rememberImagePicker(onPicked: (String) -> Unit): () -> Unit
+expect fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit
+
+/** Saves a stored picture into the device gallery / Photos. Returns false if it could not be written. */
+expect suspend fun saveImageToGallery(name: String): Boolean
+
+/** Opens the share sheet with the given stored pictures. */
+expect fun platformShareImages(names: List<String>)
 
 /** Decodes a stored picture (already downscaled) or null if the file is missing, e.g. synced from another device. */
 expect suspend fun loadStoredImage(name: String): ImageBitmap?

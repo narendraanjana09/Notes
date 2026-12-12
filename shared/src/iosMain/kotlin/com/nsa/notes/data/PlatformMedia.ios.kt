@@ -44,39 +44,47 @@ internal fun documentsPathForMedia(): String {
     return requireNotNull(url?.path)
 }
 
-private class PhotoPickerDelegate(val onImage: (UIImage?) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
+private class PhotoPickerDelegate(val onImages: (List<UIImage>) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
         picker.dismissViewControllerAnimated(true, null)
-        val result = didFinishPicking.firstOrNull() as? PHPickerResult
-        val provider = result?.itemProvider
-        if (provider == null) { onImage(null); return }
-        provider.loadDataRepresentationForTypeIdentifier("public.image") { data, _ ->
-            onImage(data?.let { UIImage.imageWithData(it) })
+        val providers = didFinishPicking.mapNotNull { (it as? PHPickerResult)?.itemProvider }
+        if (providers.isEmpty()) return
+        val slots = arrayOfNulls<UIImage>(providers.size)
+        var remaining = providers.size
+        providers.forEachIndexed { i, provider ->
+            provider.loadDataRepresentationForTypeIdentifier("public.image") { data, _ ->
+                slots[i] = data?.let { UIImage.imageWithData(it) }
+                remaining -= 1
+                if (remaining == 0) onImages(slots.filterNotNull())
+            }
         }
     }
 }
 
 private val keepAlive = mutableListOf<PhotoPickerDelegate>()
 
-/** PHPicker runs out of process: it opens instantly and needs no photo-library permission. */
+/** PHPicker runs out of process: it opens instantly and needs no photo-library permission. Several pictures can be chosen. */
 @Composable
-actual fun rememberImagePicker(onPicked: (String) -> Unit): () -> Unit = remember {
+actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit = remember {
     {
         val root = UIApplication.sharedApplication.keyWindow?.rootViewController
         if (root != null) {
             val config = PHPickerConfiguration()
-            config.selectionLimit = 1
+            config.selectionLimit = 10
             config.filter = PHPickerFilter.imagesFilter
             val picker = PHPickerViewController(config)
-            val delegate = PhotoPickerDelegate { img ->
+            val delegate = PhotoPickerDelegate { images ->
                 // Encode off the main thread so the sheet closes and the UI stays responsive.
                 kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
-                    val data = img?.let { UIImageJPEGRepresentation(it, 0.85) }
-                    if (data != null) {
-                        val name = "img_${nowMillis()}.jpg"
-                        data.writeToFile(imagesDir() + "/" + name, atomically = true)
-                        withContext(Dispatchers.Main) { onPicked(name) }
+                    val base = nowMillis()
+                    val names = images.mapIndexedNotNull { i, img ->
+                        UIImageJPEGRepresentation(img, 0.85)?.let { data ->
+                            val name = "img_${base + i}.jpg"
+                            data.writeToFile(imagesDir() + "/" + name, atomically = true)
+                            name
+                        }
                     }
+                    if (names.isNotEmpty()) withContext(Dispatchers.Main) { onPicked(names) }
                 }
                 keepAlive.clear()
             }
@@ -85,6 +93,19 @@ actual fun rememberImagePicker(onPicked: (String) -> Unit): () -> Unit = remembe
             root.presentViewController(picker, animated = true, completion = null)
         }
     }
+}
+
+actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispatchers.Main) {
+    val img = UIImage.imageWithContentsOfFile(imagesDir() + "/" + name) ?: return@withContext false
+    platform.UIKit.UIImageWriteToSavedPhotosAlbum(img, null, null, null)
+    true
+}
+
+actual fun platformShareImages(names: List<String>) {
+    val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+    val items = names.mapNotNull { UIImage.imageWithContentsOfFile(imagesDir() + "/" + it) }
+    if (items.isEmpty()) return
+    root.presentViewController(platform.UIKit.UIActivityViewController(items, null), animated = true, completion = null)
 }
 
 actual suspend fun loadStoredImage(name: String): ImageBitmap? = withContext(Dispatchers.Default) {

@@ -4,6 +4,20 @@ package com.nsa.notes.ui
 
 /** Ids of the design's icons. Each maps to an SVG body in [IconData]. */
 object Ico {
+    const val DrawPen2 = "draw2"
+    const val Marker = "marker2"
+    const val Separator = "sep2"
+    const val KeyboardHide = "kbhide"
+    const val Download = "dl2"
+    const val Expand = "exp2"
+    const val Collapse = "col2"
+    const val Rearrange = "rearr2"
+    const val Grip = "grip2"
+    const val PaletteColor = "pal2"
+    const val PlusIcon = "plus2"
+    const val ImageMulti = "imgm"
+    const val ShareImage = "shimg"
+    const val ShareText = "shtxt"
     const val TagIcon = "tag1"
     const val Undo = "undo1"
     const val Redo = "redo1"
@@ -85,6 +99,20 @@ class IconSvg(val viewBox: Float, val body: String)
 object IconData {
     val all: Map<String, IconSvg> = mapOf(
         "tag1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"></path><circle cx="7.5" cy="7.5" r="1.3" fill="#2B1A10"></circle>"""),
+        "draw2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M15.5 3.5l5 5L10 19l-5.5 1 1-5.5z"></path><path d="M13 6l5 5"></path><path d="M2.5 21.5c1.8-1.6 3.2-1.6 5 0"></path>"""),
+        "marker2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M14.5 3.5l6 6-8 8-6-6z"></path><path d="M5.5 11.5L3.5 19l7.5-2"></path><path d="M13 21h8" stroke-width="2.6"></path>"""),
+        "sep2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3.5 12h17" stroke-width="2.4"></path><path d="M8 6.5h8M8 17.5h8"></path>"""),
+        "kbhide" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="2.5" y="4.5" width="19" height="11" rx="2.5"></rect><path d="M6.5 8.5h.01M10 8.5h.01M14 8.5h.01M17.5 8.5h.01M8 12h8"></path><path d="M9 19.5l3 2.5 3-2.5"></path>"""),
+        "dl2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path>"""),
+        "exp2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path>"""),
+        "col2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"></path>"""),
+        "rearr2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M8 4v16M4.5 7.5L8 4l3.5 3.5M16 20V4M12.5 16.5L16 20l3.5-3.5"></path>"""),
+        "grip2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"></path>"""),
+        "pal2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 3a9 9 0 100 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 004-4c0-4.4-4-8-9-8z"></path><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01" stroke-width="2.6"></path>"""),
+        "plus2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 5v14M5 12h14"></path>"""),
+        "imgm" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="3" y="5" width="15" height="14" rx="2.5"></rect><path d="M3 15l4-4 4 4 3-3 4 4"></path><path d="M21 8v9a3 3 0 01-3 3"></path>"""),
+        "shimg" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="3" y="4" width="14" height="14" rx="2.5"></rect><path d="M3 14l4-4 3.5 3.5"></path><path d="M17 19l4-3.5-4-3.5M21 15.5h-6"></path>"""),
+        "shtxt" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M4 6h12M4 11h8M4 16h6"></path><path d="M17 19l4-3.5-4-3.5M21 15.5h-6"></path>"""),
         "draw1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M16 3.5l4.5 4.5L9 19.5l-5.5 1 1-5.5z"></path><path d="M13.5 6l4.5 4.5"></path>"""),
         "divln1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3 12h3.5M10.25 12h3.5M17.5 12h3.5"></path>"""),
         "undo1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 010 11H11"></path>"""),

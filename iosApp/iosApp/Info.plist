@@ -35,6 +35,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Notes saves pictures you download from a note to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose pictures to add to your notes.</string>
 	<key>UILaunchScreen</key>

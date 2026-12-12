@@ -32,12 +32,45 @@ private fun importImage(uri: Uri, max: Int = 1600): String? {
 }
 
 @Composable
-actual fun rememberImagePicker(onPicked: (String) -> Unit): () -> Unit {
+actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { withContext(Dispatchers.IO) { runCatching { importImage(uri) }.getOrNull() }?.let(onPicked) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val names = withContext(Dispatchers.IO) { uris.mapNotNull { runCatching { importImage(it) }.getOrNull() } }
+            if (names.isNotEmpty()) onPicked(names)
+        }
     }
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val src = File(imagesDir(), name).takeIf { it.exists() } ?: return@runCatching false
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "Notes_" + name)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (android.os.Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Notes")
+        }
+        if (android.os.Build.VERSION.SDK_INT < 29) return@runCatching false
+        val cr = AndroidContext.app.contentResolver
+        val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+        cr.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+        true
+    }.getOrDefault(false)
+}
+
+actual fun platformShareImages(names: List<String>) {
+    val ctx = AndroidContext.activity ?: AndroidContext.app
+    val uris = ArrayList<Uri>(names.mapNotNull { n ->
+        File(imagesDir(), n).takeIf { it.exists() }?.let { androidx.core.content.FileProvider.getUriForFile(AndroidContext.app, AndroidContext.app.packageName + ".files", it) }
+    })
+    if (uris.isEmpty()) return
+    val send = if (uris.size == 1) android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, uris[0])
+    else android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+    send.type = "image/jpeg"; send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val chooser = android.content.Intent.createChooser(send, null)
+    if (ctx !is android.app.Activity) chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    ctx.startActivity(chooser)
 }
 
 actual suspend fun loadStoredImage(name: String): ImageBitmap? = withContext(Dispatchers.IO) {

@@ -1,6 +1,21 @@
 package com.nsa.notes.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,16 +103,42 @@ private fun DrawScope.drawStrokes(strokes: List<Stroke>, ink: Color) {
     }
 }
 
+/** Height of a drawing in drawing units: never less than the default canvas, taller when the strokes reach further down. */
+fun drawingHeight(strokes: List<Stroke>): Int {
+    val maxY = strokes.maxOfOrNull { s -> s.pts.maxOfOrNull { it.second } ?: 0 } ?: 0
+    return maxOf(Strokes.H, ((maxY + 40 + 49) / 50) * 50).coerceAtMost(MaxDrawH)
+}
+private const val MaxDrawH = 1600
+
 /** Read-only rendering of a drawing block. */
 @Composable
 fun DrawingView(data: String, modifier: Modifier = Modifier, radius: Int = 18) {
     val c = N.c
     val strokes = remember(data) { Strokes.decode(data) }
+    val h = remember(strokes) { drawingHeight(strokes) }
     Canvas(
-        modifier.fillMaxWidth().aspectRatio(Strokes.W / Strokes.H.toFloat()).clip(RoundedCornerShape(radius.dp))
+        modifier.fillMaxWidth().aspectRatio(Strokes.W / h.toFloat()).clip(RoundedCornerShape(radius.dp))
             .background(if (c.dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.6f))
             .border(1.dp, c.outlineSoft, RoundedCornerShape(radius.dp)),
     ) { drawStrokes(strokes, c.ink) }
+}
+
+@Composable
+private fun GradientSlider(value: Float, colors: List<Color>, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val c = N.c
+    Box(
+        modifier.fillMaxWidth().height(30.dp)
+            .pointerInput(Unit) { detectTapGestures { onChange((it.x / size.width).coerceIn(0f, 1f)) } }
+            .pointerInput(Unit) { detectHorizontalDragGestures { ch, _ -> ch.consume(); onChange((ch.position.x / size.width).coerceIn(0f, 1f)) } },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val trackH = 14.dp.toPx(); val top = (size.height - trackH) / 2f
+            drawRoundRect(Brush.horizontalGradient(colors), Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, trackH), androidx.compose.ui.geometry.CornerRadius(trackH / 2f))
+            val cx = value * size.width
+            drawCircle(Color.White, 13.dp.toPx(), Offset(cx, size.height / 2f))
+            drawCircle(c.outline, 13.dp.toPx(), Offset(cx, size.height / 2f), style = DrawStroke(1.5.dp.toPx()))
+        }
+    }
 }
 
 /** Full-screen pen canvas. [onDone] receives the encoded strokes (empty string when everything was cleared). */
@@ -105,36 +146,79 @@ fun DrawingView(data: String, modifier: Modifier = Modifier, radius: Int = 18) {
 fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
     val c = N.c
     val strokes = remember { mutableStateListOf<Stroke>().also { it.addAll(Strokes.decode(initial)) } }
+    val redo = remember { mutableStateListOf<Stroke>() }
     var current by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
     var color by remember { mutableStateOf(PenColors[0]) }
     var width by remember { mutableStateOf(6) }
+    var expanded by remember { mutableStateOf(drawingHeight(strokes.toList()) > Strokes.H) }
+    val custom = remember { mutableStateListOf<Long>() }
+    var picker by remember { mutableStateOf(false) }
+    var hue by remember { mutableStateOf(0.06f) }
+    var sat by remember { mutableStateOf(0.85f) }
+    var bright by remember { mutableStateOf(0.93f) }
+    val pickedColor = Color.hsv(hue * 360f, sat, bright)
     Box(Modifier.fillMaxSize().background(c.bg).pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = safeTop(36.dp), bottom = 24.dp + navBottom())) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = safeTop(36.dp), bottom = 20.dp + navBottom())) {
             Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).pressable(onClick = onCancel), contentAlignment = Alignment.Center) { SvgIcon(Ico.Close, size = 22.dp, tint = c.ink, strokeWidth = 2.2f) }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { T("Draw", 18f, FontWeight.Bold, c.ink) }
-                Box(Modifier.size(44.dp).pressable { onDone(Strokes.encode(strokes.toList())) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).pressable(onClick = onCancel).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Close, size = 22.dp, tint = c.ink, strokeWidth = 2.2f) }
+                Box(Modifier.weight(1f))
+                Box(Modifier.size(44.dp).pressable(enabled = strokes.isNotEmpty()) { redo.add(strokes.removeAt(strokes.lastIndex)) }.semantics { contentDescription = "Undo stroke" }, contentAlignment = Alignment.Center) {
+                    SvgIcon(Ico.Undo, size = 22.dp, tint = if (strokes.isNotEmpty()) c.ink else c.hint, strokeWidth = 1.8f)
+                }
+                Box(Modifier.size(44.dp).pressable(enabled = redo.isNotEmpty()) { strokes.add(redo.removeAt(redo.lastIndex)) }.semantics { contentDescription = "Redo stroke" }, contentAlignment = Alignment.Center) {
+                    SvgIcon(Ico.Redo, size = 22.dp, tint = if (redo.isNotEmpty()) c.ink else c.hint, strokeWidth = 1.8f)
+                }
+                Box(Modifier.size(44.dp).pressable { expanded = !expanded }.semantics { contentDescription = if (expanded) "Shrink canvas" else "Enlarge canvas" }, contentAlignment = Alignment.Center) {
+                    SvgIcon(if (expanded) Ico.Collapse else Ico.Expand, size = 22.dp, tint = if (expanded) c.accent else c.ink, strokeWidth = 1.8f)
+                }
+                Box(Modifier.size(44.dp).pressable(enabled = strokes.isNotEmpty()) { strokes.clear(); redo.clear() }.semantics { contentDescription = "Clear" }, contentAlignment = Alignment.Center) {
+                    SvgIcon(Ico.Trash, size = 22.dp, tint = if (strokes.isNotEmpty()) c.danger else c.hint, strokeWidth = 1.8f)
+                }
+                Box(Modifier.size(44.dp).pressable { onDone(Strokes.encode(strokes.toList())) }.semantics { contentDescription = "Done" }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { SvgIcon(Ico.Check, size = 20.dp, tint = Color.White, strokeWidth = 3f) }
                 }
             }
-            Canvas(
-                Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio(Strokes.W / Strokes.H.toFloat()).clip(RoundedCornerShape(24.dp))
-                    .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.White).border(1.dp, c.outlineSoft, RoundedCornerShape(24.dp))
-                    .pointerInput(color, width) {
-                        fun pt(o: Offset) = (o.x / size.width * Strokes.W).toInt().coerceIn(0, Strokes.W) to (o.y / size.width * Strokes.W).toInt().coerceIn(0, Strokes.H)
-                        awaitEachGesture {
-                            val down = awaitFirstDown(); down.consume()
-                            var pts = listOf(pt(down.position)); current = pts
-                            drag(down.id) { ch -> ch.consume(); pts = pts + pt(ch.position); current = pts }
-                            strokes.add(Stroke(color, width, pts)); current = emptyList()
-                        }
-                    },
-            ) {
-                drawStrokes(strokes.toList(), c.ink)
-                if (current.isNotEmpty()) drawStrokes(listOf(Stroke(color, width, current)), c.ink)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+                val wPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toPx() }
+                val hPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
+                val canvasH = if (expanded) (hPx / wPx * Strokes.W).toInt().coerceIn(Strokes.H, MaxDrawH) else Strokes.H
+                val shape = RoundedCornerShape(24.dp)
+                Canvas(
+                    Modifier.fillMaxWidth().aspectRatio(Strokes.W / canvasH.toFloat()).clip(shape)
+                        .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.White).border(1.dp, c.outlineSoft, shape)
+                        .pointerInput(color, width, canvasH) {
+                            fun pt(o: Offset) = (o.x / size.width * Strokes.W).toInt().coerceIn(0, Strokes.W) to (o.y / size.width * Strokes.W).toInt().coerceIn(0, canvasH)
+                            awaitEachGesture {
+                                val down = awaitFirstDown(); down.consume()
+                                var pts = listOf(pt(down.position)); current = pts
+                                drag(down.id) { ch -> ch.consume(); pts = pts + pt(ch.position); current = pts }
+                                strokes.add(Stroke(color, width, pts)); redo.clear(); current = emptyList()
+                            }
+                        },
+                ) {
+                    drawStrokes(strokes.toList(), c.ink)
+                    if (current.isNotEmpty()) drawStrokes(listOf(Stroke(color, width, current)), c.ink)
+                }
             }
-            Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PenColors.forEach { col ->
+            androidx.compose.animation.AnimatedVisibility(picker) {
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    GradientSlider(hue, List(7) { Color.hsv(it * 60f, 1f, 1f) }, { hue = it })
+                    GradientSlider(sat, listOf(Color.hsv(hue * 360f, 0f, bright), Color.hsv(hue * 360f, 1f, bright)), { sat = it })
+                    GradientSlider(bright, listOf(Color.Black, Color.hsv(hue * 360f, sat, 1f)), { bright = it })
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(pickedColor).border(1.dp, c.outline, CircleShape))
+                        Box(Modifier.weight(1f))
+                        Box(
+                            Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(c.accent).pressable(scaleDown = 0.92f) {
+                                val v = (pickedColor.toArgb().toLong() and 0xFFFFFFFFL); if (v !in custom) custom.add(v); color = v; picker = false
+                            }.padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { T("Use colour", 14f, FontWeight.Bold, Color.White) }
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 14.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                (PenColors + custom).forEach { col ->
                     val sel = col == color
                     Box(
                         Modifier.size(38.dp).clip(CircleShape).background(if (col == InkRaw) c.ink else Color(col.toInt()))
@@ -142,23 +226,62 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                             .pressable(scaleDown = 0.85f) { color = col },
                     )
                 }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(Brush.sweepGradient(List(7) { Color.hsv(it * 60f, 1f, 1f) }))
+                        .border(if (picker) 3.dp else 1.dp, if (picker) c.accent else c.outline, CircleShape).pressable(scaleDown = 0.85f) { picker = !picker }.semantics { contentDescription = "Colour picker" },
+                )
             }
-            Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(4 to 6.dp, 8 to 10.dp, 16 to 16.dp).forEach { (w, d) ->
                     Box(Modifier.size(44.dp).clip(CircleShape).background(if (width == w) c.peach else Color.Transparent).pressable(scaleDown = 0.88f) { width = w }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(d).clip(CircleShape).background(c.ink))
                     }
                 }
-                Box(Modifier.weight(1f))
-                Box(
-                    Modifier.size(width = 56.dp, height = 44.dp).clip(RoundedCornerShape(16.dp)).background(c.peach).pressable(enabled = strokes.isNotEmpty()) { strokes.removeAt(strokes.lastIndex) },
-                    contentAlignment = Alignment.Center,
-                ) { SvgIcon(Ico.Undo, size = 20.dp, tint = if (strokes.isNotEmpty()) c.ink else c.hint, strokeWidth = 1.8f) }
-                Box(
-                    Modifier.size(width = 56.dp, height = 44.dp).clip(RoundedCornerShape(16.dp)).background(c.peach).pressable(enabled = strokes.isNotEmpty()) { strokes.clear() },
-                    contentAlignment = Alignment.Center,
-                ) { SvgIcon(Ico.Trash, size = 20.dp, tint = if (strokes.isNotEmpty()) c.danger else c.hint, strokeWidth = 1.8f) }
             }
         }
+    }
+}
+
+/** Full-screen picture viewer: swipe between the note's pictures, pinch / double-tap to zoom, save to the gallery. */
+@Composable
+fun ImageViewer(names: List<String>, start: Int, onClose: () -> Unit, toast: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState(start.coerceIn(0, (names.size - 1).coerceAtLeast(0))) { names.size }
+    var scale by remember { mutableStateOf(1f) }
+    androidx.compose.runtime.LaunchedEffect(pager.currentPage) { scale = 1f }
+    Box(Modifier.fillMaxSize().background(Color(0xF2120A05)).pressable(scaleDown = 1f) {}) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = scale <= 1.01f) { page ->
+            ZoomImage(names[page], page == pager.currentPage, scale) { scale = it }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = safeTop(36.dp)).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x33FFFFFF)).pressable(scaleDown = 0.88f, onClick = onClose).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) {
+                SvgIcon(Ico.Close, size = 22.dp, tint = Color.White, strokeWidth = 2.4f)
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (names.size > 1) T("${pager.currentPage + 1} / ${names.size}", 15f, FontWeight.SemiBold, Color.White) }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(Color(0x33FFFFFF)).pressable(scaleDown = 0.88f) {
+                    scope.launch { toast(if (com.nsa.notes.data.saveImageToGallery(names[pager.currentPage])) "Saved to gallery" else "Couldn't save the image") }
+                }.semantics { contentDescription = "Download image" },
+                contentAlignment = Alignment.Center,
+            ) { SvgIcon(Ico.Download, size = 22.dp, tint = Color.White, strokeWidth = 2.2f) }
+        }
+    }
+}
+
+@Composable
+private fun ZoomImage(name: String, active: Boolean, scale: Float, onScale: (Float) -> Unit) {
+    val bmp by produceState<ImageBitmap?>(null, name) { value = loadStoredImage(name) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val state = androidx.compose.foundation.gestures.rememberTransformableState { zoom, pan, _ ->
+        if (active) { val s = (scale * zoom).coerceIn(1f, 5f); onScale(s); offset = if (s <= 1f) Offset.Zero else offset + pan }
+    }
+    androidx.compose.runtime.LaunchedEffect(scale) { if (scale <= 1f) offset = Offset.Zero }
+    Box(
+        Modifier.fillMaxSize().transformable(state, canPan = { scale > 1.01f })
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onScale(if (scale > 1.01f) 1f else 2.5f) }) },
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) Image(b, null, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }, contentScale = ContentScale.Fit)
     }
 }

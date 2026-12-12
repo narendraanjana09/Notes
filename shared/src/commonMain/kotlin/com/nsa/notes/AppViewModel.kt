@@ -122,7 +122,7 @@ class AppViewModel : ViewModel() {
     fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { repo.setPinned(id, pinned) }
     fun markShared(id: Long) = viewModelScope.launch { repo.markShared(id) }
     fun duplicate(id: Long) = viewModelScope.launch { repo.duplicate(id)?.let { toast("Note duplicated") } }
-    fun addFolder(name: String, style: String) = viewModelScope.launch { repo.addFolder(name, style) }
+    fun addFolder(name: String, style: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch { val id = repo.addFolder(name, style); onCreated(id) }
     fun clearAllData(onDone: () -> Unit) = viewModelScope.launch { repo.clearAll(); c.auth.signOut(); prefs.setOnboardingDone(false); onDone() }
 
     // ---- auth ----

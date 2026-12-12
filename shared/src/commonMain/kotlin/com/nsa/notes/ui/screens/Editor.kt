@@ -1,6 +1,18 @@
 package com.nsa.notes.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.mutableIntStateOf
+import com.nsa.notes.ui.NewFolderDialog
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,16 +143,46 @@ private fun shiftFmt(fmt: String, old: String, new: String): String {
     return joinFmt(fmtFlags(fmt), spansString(parseSpans(sp).map { Rng(it.flag, map(it.a), map(it.b)) }.map { Rng(it.flag, it.a.coerceIn(0, new.length), it.b.coerceIn(0, new.length)) }))
 }
 
-private fun spanTransformation(fmt: String): androidx.compose.ui.text.input.VisualTransformation {
+/**
+ * Every line's text field carries an invisible leading character so that Backspace at the very start still changes the
+ * field's text. Without it, soft keyboards (notably iOS) send nothing at all for Backspace in an empty / caret-at-start field.
+ */
+private const val Guard = "\u200B"
+private fun guarded(v: TextFieldValue) = TextFieldValue(
+    Guard + v.text, TextRange(v.selection.start + 1, v.selection.end + 1), v.composition?.let { TextRange(it.start + 1, it.end + 1) },
+)
+private fun unguard(nv: TextFieldValue, old: TextFieldValue, onChange: (TextFieldValue) -> Unit, onBackspace: () -> Boolean) {
+    if (nv.text.startsWith(Guard)) {
+        onChange(TextFieldValue(nv.text.substring(1), TextRange((nv.selection.start - 1).coerceAtLeast(0), (nv.selection.end - 1).coerceAtLeast(0)), nv.composition?.let { TextRange((it.start - 1).coerceAtLeast(0), (it.end - 1).coerceAtLeast(0)) }))
+    } else if (nv.text == old.text && old.selection.collapsed && old.selection.start == 0) {
+        onBackspace()
+    } else {
+        onChange(TextFieldValue(nv.text, TextRange(nv.selection.start.coerceIn(0, nv.text.length), nv.selection.end.coerceIn(0, nv.text.length))))
+    }
+}
+
+private fun spanTransformation(fmt: String, highlight: Color): androidx.compose.ui.text.input.VisualTransformation {
     val spans = parseSpans(fmtSpans(fmt))
     if (spans.isEmpty()) return androidx.compose.ui.text.input.VisualTransformation.None
     return androidx.compose.ui.text.input.VisualTransformation { t ->
+        val len = t.text.length
+        val cuts = (spans.flatMap { listOf((it.a + 1).coerceIn(0, len), (it.b + 1).coerceIn(0, len)) } + 0 + len).distinct().sorted()
         androidx.compose.ui.text.input.TransformedText(
             androidx.compose.ui.text.buildAnnotatedString {
                 append(t.text)
-                spans.forEach { r ->
-                    val a = r.a.coerceIn(0, t.length); val b = r.b.coerceIn(a, t.length)
-                    addStyle(if (r.flag == 'b') androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold) else androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), a, b)
+                for (k in 0 until cuts.size - 1) {
+                    val x = cuts[k]; val y = cuts[k + 1]
+                    val on = spans.filter { it.a + 1 <= x && it.b + 1 >= y }.map { it.flag }.toSet()
+                    if (on.isEmpty()) continue
+                    val deco = buildList { if ('u' in on) add(TextDecoration.Underline); if ('s' in on) add(TextDecoration.LineThrough) }
+                    addStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontWeight = if ('b' in on) FontWeight.Bold else null,
+                            fontStyle = if ('i' in on) androidx.compose.ui.text.font.FontStyle.Italic else null,
+                            textDecoration = if (deco.isEmpty()) null else TextDecoration.combine(deco),
+                            background = if ('h' in on) highlight else Color.Unspecified,
+                        ), x, y,
+                    )
                 }
             },
             androidx.compose.ui.text.input.OffsetMapping.Identity,
@@ -165,14 +209,17 @@ private fun Line.toBlock(): Block = when (kind) {
 private fun List<Line>.serialize(): String = NoteBody.serialize(map { it.toBlock() }).let { s -> if (all { it.kind == Kind.Para && it.text.isEmpty() }) "" else s }
 
 /**
- * The note editor (screens 9-12): title, folder chip, block-based body with checklist/bullets/headings,
- * a floating formatting toolbar, the note menu and the delete confirmation. Edits autosave.
+ * The note editor: title, folder chip, block-based body (text, checklist, bullets, headings, dividers, pictures,
+ * drawings), a compact floating toolbar, rearrange mode, note menu, share sheet and the delete confirmation.
+ * Edits autosave; a small "Auto saved" label confirms it.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     noteId: Long?, initialFolderId: Long?, folders: List<FolderEntity>, onClose: () -> Unit,
     load: suspend (Long) -> NoteEntity?, save: suspend (NoteEntity) -> Long,
     onTrash: (Long) -> Unit, onDuplicate: (Long) -> Unit, onShared: (Long) -> Unit, toast: (String) -> Unit, onExport: (Long) -> Unit = {},
+    onCreateFolder: (String, String, (Long) -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val c = N.c
     val scope = rememberCoroutineScope()
@@ -181,7 +228,7 @@ fun EditorScreen(
     var id by rememberSaveable { mutableLongStateOf(noteId ?: 0L) }
     var title by rememberSaveable { mutableStateOf("") }
     var savedBody by rememberSaveable { mutableStateOf("") }
-    var folderId by rememberSaveable { mutableStateOf(initialFolderId ?: -1L) }
+    var folderId by rememberSaveable { mutableLongStateOf(initialFolderId ?: -1L) }
     var pinned by rememberSaveable { mutableStateOf(false) }
     var locked by rememberSaveable { mutableStateOf(false) }
     var createdAt by rememberSaveable { mutableLongStateOf(0L) }
@@ -202,9 +249,19 @@ fun EditorScreen(
     var focusRequest by remember { mutableLongStateOf(-1L) }
     var menu by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf(false) }
+    var newFolderDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var shareSheet by remember { mutableStateOf(false) }
     var drawing by remember { mutableStateOf<Long?>(null) }   // null = closed, 0 = new drawing, else line id being edited
+    var elementMenu by remember { mutableStateOf<Long?>(null) }
+    var pendingRemove by remember { mutableStateOf<Long?>(null) }
+    var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
+    var rearrange by remember { mutableStateOf(false) }
+    var savedLabel by remember { mutableStateOf(false) }
+    var savedTick by remember { mutableIntStateOf(0) }
     val isNew = noteId == null
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
 
     fun indexOfFocusedOrNeg(): Int = lines.indexOfFirst { it.id == focusedLine }
 
@@ -225,10 +282,8 @@ fun EditorScreen(
             loaded = true
         }
         rebuild(savedBody)
-        if (isNew && title.isEmpty()) { /* keyboard opens on the title */ }
     }
-    val defaultFolder = folders.firstOrNull()
-    val folder = folders.firstOrNull { it.id == folderId } ?: defaultFolder
+    val folder = folders.firstOrNull { it.id == folderId }
     val bodyNow by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { lines.toList().serialize() } }
 
     LaunchedEffect(bodyNow, loaded) {
@@ -243,8 +298,8 @@ fun EditorScreen(
         val hadFocus = focusedLine >= 0
         val at = indexOfFocusedOrNeg()
         if (b != bodyNow) applying = true; lastRecorded = b; rebuild(b)
-        if (hadFocus) lines.indices.reversed().firstOrNull { it <= at.coerceAtLeast(0) && lines[it].kind.isText }?.let { focusRequest = lines[it].id }
-            ?: lines.firstOrNull { it.kind.isText }?.let { focusRequest = it.id }
+        if (hadFocus && !rearrange) lines.indices.reversed().firstOrNull { it <= at.coerceAtLeast(0) && lines[it].kind.isText }?.let { focusRequest = lines[it].id }
+            ?: lines.firstOrNull { it.kind.isText }?.let { if (!rearrange) focusRequest = it.id }
     }
     fun flushHistory() { val prev = lastRecorded; if (prev != null && prev != bodyNow) { undoStack.add(prev); lastRecorded = bodyNow; redoStack.clear() } }
     fun undo() { flushHistory(); if (undoStack.isEmpty()) return; val cur = bodyNow; redoStack.add(cur); applyBody(undoStack.removeAt(undoStack.lastIndex)) }
@@ -253,7 +308,7 @@ fun EditorScreen(
     fun snapshot(): NoteEntity {
         val t = nowMillis()
         return NoteEntity(
-            id = id, title = title.trim(), body = lines.toList().serialize(), folderId = folder?.id, pinned = pinned, locked = locked,
+            id = id, title = title.trim(), body = lines.toList().serialize(), folderId = folderId.takeIf { it != -1L }, pinned = pinned, locked = locked,
             createdAt = if (createdAt == 0L) t else createdAt, updatedAt = t, sharedAt = sharedAt.takeIf { it != 0L }, legacyKey = legacyKey.ifEmpty { null }, color = colorKey.ifEmpty { null },
         )
     }
@@ -271,7 +326,16 @@ fun EditorScreen(
         if (!baselineSet) { baselineSet = true; return@LaunchedEffect }
         dirty = true; saved = false; delay(350); persist()
     }
-    fun close() { scope.launch { if (dirty) persist(); onClose() } }
+    // "Auto saved" label: one second after the user stops typing; keeps showing (without replaying) if they type again.
+    LaunchedEffect(title, bodyNow) {
+        if (!dirty) return@LaunchedEffect
+        delay(1000)
+        if (saved) savedTick++
+    }
+    LaunchedEffect(savedTick) {
+        if (savedTick > 0) { savedLabel = true; delay(2000); savedLabel = false }
+    }
+    fun close() { scope.launch { focusManager.clearFocus(); if (dirty) persist(); delay(60); onClose() } }
 
     // Focus handling: new lines ask for focus through `focusRequest`.
     val requesters = remember { HashMap<Long, FocusRequester>() }
@@ -283,24 +347,44 @@ fun EditorScreen(
     fun indexOfFocused(): Int = lines.indexOfFirst { it.id == focusedLine }.let { if (it < 0) lines.lastIndex else it }
 
     var styleMode by remember { mutableStateOf(false) }
-    /** Where Normal/Bold/Italic apply: the selection when there is one, otherwise all the text of the note. */
-    fun styleTargets(): List<Triple<Line, Int, Int>> {
-        val f = lines.firstOrNull { it.id == focusedLine }
-        val sel = f?.value?.selection
-        return if (f != null && f.kind.isText && sel != null && !sel.collapsed) listOf(Triple(f, sel.min, sel.max))
-        else lines.filter { it.kind.isText && it.text.isNotEmpty() }.map { Triple(it, 0, it.text.length) }
+    fun selectionLine(): Triple<Line, Int, Int>? {
+        val f = lines.firstOrNull { it.id == focusedLine } ?: return null
+        val sel = f.value.selection
+        return if (f.kind.isText && !sel.collapsed) Triple(f, sel.min, sel.max) else null
     }
+    /** Where Bold/Italic/Normal apply: the selection when there is one, otherwise all the text of the note. */
+    fun styleTargets(): List<Triple<Line, Int, Int>> =
+        selectionLine()?.let { listOf(it) } ?: lines.filter { it.kind.isText && it.text.isNotEmpty() }.map { Triple(it, 0, it.text.length) }
     fun isStyled(flag: Char): Boolean { val t = styleTargets(); return t.isNotEmpty() && t.all { (l, a, b) -> covers(l.spans, flag, a, b) } }
     fun applyStyle(flag: Char) {
         val t = styleTargets(); val on = !isStyled(flag)
         t.forEach { (l, a, b) -> l.setSpans(if (on) addRange(l.spans, flag, a, b) else removeRange(l.spans, flag, a, b)) }
     }
     fun clearStyle() {
-        val whole = lines.firstOrNull { it.id == focusedLine }?.value?.selection?.collapsed != false
+        val whole = selectionLine() == null
         styleTargets().forEach { (l, a, b) ->
-            l.setSpans(removeRange(removeRange(l.spans, 'b', a, b), 'i', a, b))
-            if (whole && l.kind == Kind.Heading) l.kind = Kind.Para
+            var sp = l.spans
+            "biush".forEach { f -> sp = removeRange(sp, f, a, b) }
+            l.setSpans(sp)
+            if (whole) { l.fmt = joinFmt("", fmtSpans(l.fmt)); if (l.kind == Kind.Heading) l.kind = Kind.Para }
         }
+    }
+    /** Underline / strike / highlight: only the selected text when there is a selection, otherwise the whole current line. */
+    fun isMarked(flag: Char): Boolean {
+        val sel = selectionLine()
+        if (sel != null) return covers(sel.first.spans, flag, sel.second, sel.third)
+        return lines.getOrNull(indexOfFocused())?.let { flag in fmtFlags(it.fmt) } == true
+    }
+    fun toggleMark(flag: Char) {
+        val sel = selectionLine()
+        if (sel != null) {
+            val (l, a, b) = sel
+            l.setSpans(if (covers(l.spans, flag, a, b)) removeRange(l.spans, flag, a, b) else addRange(l.spans, flag, a, b))
+            return
+        }
+        val l = lines.getOrNull(indexOfFocused()) ?: return
+        if (!l.kind.isText) return
+        val fl = fmtFlags(l.fmt); l.fmt = joinFmt(if (flag in fl) fl.replace(flag.toString(), "") else (fl + flag).toList().sorted().joinToString(""), fmtSpans(l.fmt))
     }
 
     fun toggleKind(kind: Kind) {
@@ -309,22 +393,24 @@ fun EditorScreen(
         l.kind = if (l.kind == kind) Kind.Para else kind
     }
 
-    fun toggleFmt(flag: Char) {
-        val l = lines.getOrNull(indexOfFocused()) ?: return
-        if (!l.kind.isText) return
-        val fl = fmtFlags(l.fmt); l.fmt = joinFmt(if (flag in fl) fl.replace(flag.toString(), "") else (fl + flag).toList().sorted().joinToString(""), fmtSpans(l.fmt))
-    }
-
-    /** Inserts a non-text block (divider, image, drawing) after the focused line and moves the caret below it. */
-    fun insertBlock(kind: Kind, payload: String = "") {
+    /** Inserts non-text blocks (divider, pictures, drawing) after the focused line and moves the caret below them. */
+    fun insertBlocks(kind: Kind, payloads: List<String>) {
         val i = indexOfFocused().coerceAtLeast(0)
         val cur = lines.getOrNull(i)
-        val at = if (cur != null && cur.kind == Kind.Para && cur.text.isEmpty()) i else i + 1
-        if (at == i) { cur!!.kind = kind; cur.value = TextFieldValue(payload) } else lines.add(at, Line(nextId++, kind, payload))
-        val nl = Line(nextId++, Kind.Para, ""); lines.add(at + 1, nl); focusRequest = nl.id
+        var at = i + 1
+        payloads.forEachIndexed { k, p ->
+            if (k == 0 && cur != null && cur.kind == Kind.Para && cur.text.isEmpty()) { cur.kind = kind; cur.value = TextFieldValue(p); at = i + 1 }
+            else { lines.add(at, Line(nextId++, kind, p)); at++ }
+        }
+        val nl = Line(nextId++, Kind.Para, ""); lines.add(at, nl); focusRequest = nl.id
     }
-    fun insertDivider() = insertBlock(Kind.Divider)
-    val pickImage = com.nsa.notes.data.rememberImagePicker { name -> insertBlock(Kind.Image, name) }
+    fun insertBlock(kind: Kind, payload: String = "") = insertBlocks(kind, listOf(payload))
+    val pickImage = com.nsa.notes.data.rememberImagePicker { names -> insertBlocks(Kind.Image, names) }
+
+    fun removeLine(lineId: Long) {
+        lines.removeAll { it.id == lineId }
+        if (lines.isEmpty()) lines.add(Line(nextId++, Kind.Para, ""))
+    }
 
     fun onLineChange(i: Int, v: TextFieldValue) {
         val line = lines[i]
@@ -345,12 +431,19 @@ fun EditorScreen(
         } else { line.fmt = shiftFmt(line.fmt, line.text, v.text); line.value = v }
     }
 
+    /**
+     * Backspace at the very start of a line. First press removes the list/checkbox/heading styling, the next joins the
+     * line into the one above (the caret lands at the end of that text). Before a picture/drawing it asks first.
+     */
     fun onBackspaceAtStart(i: Int): Boolean {
         val line = lines[i]
         if (line.kind != Kind.Para) { line.kind = Kind.Para; return true }
         if (i == 0) return false
         val prev = lines[i - 1]
-        if (!prev.kind.isText) { lines.removeAt(i - 1); return true }
+        if (!prev.kind.isText) {
+            if (prev.kind == Kind.Divider) lines.removeAt(i - 1) else pendingRemove = prev.id
+            return true
+        }
         val joinAt = prev.text.length
         val joined = prev.spans + line.spans.map { Rng(it.flag, it.a + joinAt, it.b + joinAt) }
         prev.value = TextFieldValue(prev.text + line.text, TextRange(joinAt))
@@ -359,45 +452,81 @@ fun EditorScreen(
         return true
     }
 
+    fun imageNames() = lines.filter { it.kind == Kind.Image }.map { it.text }
     fun shareNote() {
         val n = snapshot()
         platformShareText((n.title.ifBlank { "Note" }) + "\n\n" + NoteBody.plain(n.body))
         if (id != 0L) onShared(id)
     }
+    fun enterRearrange() { focusManager.clearFocus(); flushHistory(); styleMode = false; elementMenu = null; menu = false; rearrange = true }
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    // Drag-to-reorder state (rearrange mode).
+    val tops = remember { androidx.compose.runtime.mutableStateMapOf<Long, Float>() }
+    val heights = remember { androidx.compose.runtime.mutableStateMapOf<Long, Float>() }
+    var dragId by remember { mutableLongStateOf(-1L) }
+    var dragStartTop by remember { mutableStateOf(0f) }
+    var dragY by remember { mutableStateOf(0f) }
+    fun reorderStep() {
+        val i = lines.indexOfFirst { it.id == dragId }; if (i < 0) return
+        val h = heights[dragId] ?: return
+        val center = dragStartTop + dragY + h / 2f
+        val down = lines.getOrNull(i + 1)
+        if (down != null) { val t = tops[down.id]; val dh = heights[down.id]; if (t != null && dh != null && center > t + dh / 2f) { lines.add(i + 1, lines.removeAt(i)); return } }
+        val up = lines.getOrNull(i - 1)
+        if (up != null) { val t = tops[up.id]; val uh = heights[up.id]; if (t != null && uh != null && center < t + uh / 2f) { lines.add(i - 1, lines.removeAt(i)) } }
+    }
+
+    val gap = if (imeVisible) 8.dp else 24.dp + navBottom()
+    Box(Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
         val tint by animateColorAsState(if (colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
         Box(Modifier.fillMaxSize().background(tint))
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding()) {
                 // top bar
                 Row(Modifier.padding(horizontal = 24.dp).padding(top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.offset((-8).dp).size(44.dp).pressable(onClick = ::close), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
-                    Box(Modifier.weight(1f))
-                    Row(Modifier.offset(10.dp)) {
-                        if (isNew) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = if (folderId != -1L) c.accent else c.ink, strokeWidth = 1.8f, filled = folderId != -1L) }
-                        else Box(Modifier.size(44.dp).pressable(onClick = ::shareNote), contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
-                        Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); menu = true }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                    if (rearrange) {
+                        Box(Modifier.weight(1f))
+                        Box(Modifier.offset(8.dp).size(44.dp).pressable { rearrange = false; flushHistory(); toast("Arrangement saved") }.semantics { contentDescription = "Save arrangement" }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { SvgIcon(Ico.Check, size = 20.dp, tint = Color.White, strokeWidth = 3f) }
+                        }
+                    } else {
+                        Box(Modifier.offset((-8).dp).size(44.dp).pressable(onClick = ::close), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+                        Box(Modifier.weight(1f).height(44.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                savedLabel,
+                                enter = androidx.compose.animation.slideInVertically(tween(300, easing = com.nsa.notes.ui.SpringyOut)) { it } + androidx.compose.animation.fadeIn(tween(200)),
+                                exit = androidx.compose.animation.slideOutVertically(tween(260)) { -it } + androidx.compose.animation.fadeOut(tween(220)),
+                            ) {
+                                Row(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(c.peach).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SvgIcon(Ico.Check, size = 14.dp, tint = c.accent, strokeWidth = 3f)
+                                    T("Auto saved", 13f, FontWeight.SemiBold, c.accentDark)
+                                }
+                            }
+                        }
+                        Row(Modifier.offset(10.dp)) {
+                            if (folder == null) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }.semantics { contentDescription = "Choose folder" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                            Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); shareSheet = true }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                            Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                        }
                     }
                 }
                 // content
                 Column(
                     Modifier.fillMaxSize().padding(top = safeTop(36.dp) + 64.dp - 4.dp, bottom = 96.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).fadeUp(100),
                 ) {
-                    val st = FolderStyle.of(folder?.style ?: "personal")
-                    if (!isNew || folderId != -1L) Row(
-                        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(c.peach).pressable { folderMenu = true }.padding(horizontal = 14.dp),
+                    if (folder != null) Row(
+                        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(c.peach).pressable(enabled = !rearrange) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SvgIcon(Ico.Folder, size = 18.dp, tint = c.ink, strokeWidth = 2f)
-                        T(folder?.name ?: "Personal", 15f, FontWeight.Normal, c.ink)
+                        T(folder.name, 15f, FontWeight.Normal, c.ink)
                         SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
                     // Title
                     Box(Modifier.padding(top = 24.dp).fillMaxWidth()) {
                         if (title.isEmpty()) T("Title", 30f, FontWeight.Medium, Color(0xFFB8A090).let { if (c.dark) c.hint else it }, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
                         BasicTextField(
-                            title, { title = it.replace("\n", "") }, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
+                            title, { title = it.replace("\n", "") }, enabled = !rearrange, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
                             modifier = Modifier.fillMaxWidth().then(if (isNew && title.isEmpty()) Modifier.focusRequester(remember { FocusRequester() }.also { r -> LaunchedEffect(Unit) { delay(350); runCatching { r.requestFocus() } } }) else Modifier),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         )
@@ -406,31 +535,66 @@ fun EditorScreen(
                     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         lines.forEachIndexed { i, line ->
                             androidx.compose.runtime.key(line.id) {
-                                LineRow(
-                                    line, i == 0 && lines.size == 1 && line.text.isEmpty(), requester(line.id),
-                                    onChange = { v -> lines.indexOf(line).let { at -> if (at >= 0) onLineChange(at, v) } }, onFocus = { focusedLine = line.id },
-                                    onBackspace = { lines.indexOf(line).let { at -> at >= 0 && onBackspaceAtStart(at) } }, onToggleDone = { line.done = !line.done },
-                                    onEdit = { drawing = line.id }, onRemove = { lines.remove(line); if (lines.isEmpty()) lines.add(Line(nextId++, Kind.Para, "")) },
-                                )
+                                val dragging = dragId == line.id
+                                Box(
+                                    Modifier.onGloballyPositioned { tops[line.id] = it.positionInParent().y; heights[line.id] = it.size.height.toFloat() }
+                                        .then(
+                                            if (!rearrange) Modifier else Modifier.zIndex(if (dragging) 1f else 0f)
+                                                .graphicsLayer { translationY = if (dragging) dragStartTop + dragY - (tops[line.id] ?: dragStartTop) else 0f; val sc = if (dragging) 1.03f else 1f; scaleX = sc; scaleY = sc }
+                                                .pointerInput(line.id) {
+                                                    detectDragGesturesAfterLongPress(
+                                                        onDragStart = { dragId = line.id; dragStartTop = tops[line.id] ?: 0f; dragY = 0f },
+                                                        onDrag = { ch, amount -> ch.consume(); dragY += amount.y; reorderStep() },
+                                                        onDragEnd = { dragId = -1L; dragY = 0f },
+                                                        onDragCancel = { dragId = -1L; dragY = 0f },
+                                                    )
+                                                },
+                                        ),
+                                ) {
+                                    LineRow(
+                                        line, i == 0 && lines.size == 1 && line.text.isEmpty() && !rearrange, requester(line.id), rearrange, dragging,
+                                        onChange = { v -> lines.indexOf(line).let { at -> if (at >= 0) onLineChange(at, v) } }, onFocus = { focusedLine = line.id },
+                                        onBackspace = { lines.indexOf(line).let { at -> at >= 0 && onBackspaceAtStart(at) } }, onToggleDone = { line.done = !line.done },
+                                        onEdit = { drawing = line.id },
+                                        onOpenImage = { val names = imageNames(); viewer = names to names.indexOf(line.text).coerceAtLeast(0) },
+                                        onElementMenu = { focusManager.clearFocus(); elementMenu = line.id },
+                                        onRemove = { pendingRemove = line.id },
+                                    )
+                                }
                             }
                         }
                         // Tap the empty area under the note to add/continue a line
-                        Box(Modifier.fillMaxWidth().height(160.dp).pressable(scaleDown = 1f) {
+                        if (!rearrange) Box(Modifier.fillMaxWidth().height(160.dp).pressable(scaleDown = 1f) {
                             val last = lines.lastOrNull()
                             if (last == null || last.text.isNotEmpty() || !last.kind.isText) { val nl = Line(nextId++, Kind.Para, ""); lines.add(nl); focusRequest = nl.id } else focusRequest = last.id
                         })
                     }
                 }
+                // hide-keyboard button
+                androidx.compose.animation.AnimatedVisibility(
+                    imeVisible && !rearrange, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = gap + 52.dp + 10.dp),
+                    enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.scaleIn(tween(200), 0.8f), exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(120), 0.8f),
+                ) {
+                    Box(
+                        Modifier.size(44.dp).shadow(6.dp, CircleShape, ambientColor = c.accent.copy(alpha = .15f), spotColor = c.accent.copy(alpha = .15f)).background(c.nav, CircleShape)
+                            .border(BorderStroke(1.dp, if (c.dark) c.outlineSoft else Color(0xFFF3DFD0)), CircleShape).clip(CircleShape)
+                            .pressable(scaleDown = 0.88f) { focusManager.clearFocus() }.semantics { contentDescription = "Hide keyboard" },
+                        contentAlignment = Alignment.Center,
+                    ) { SvgIcon(Ico.KeyboardHide, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                }
                 // toolbar
-                Toolbar(
-                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = 24.dp + navBottom()).fadeUp(250),
+                val bar = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = gap)
+                if (rearrange) RearrangeBar(bar, undoStack.isNotEmpty() || (lastRecorded != null && lastRecorded != bodyNow), redoStack.isNotEmpty(), ::undo, ::redo)
+                else Toolbar(
+                    bar,
                     active = lines.getOrNull(indexOfFocused())?.let { it.fmt + (if (styleMode) "A" else "") + (if (it.kind == Kind.Check) "C" else "") + (if (it.kind == Kind.Bullet) "L" else "") }.orEmpty(),
                     canUndo = undoStack.isNotEmpty() || (lastRecorded != null && lastRecorded != bodyNow), canRedo = redoStack.isNotEmpty(), onUndo = ::undo, onRedo = ::redo,
                     styleMode = styleMode, boldOn = styleMode && isStyled('b'), italicOn = styleMode && isStyled('i'),
-                    onText = { styleMode = !styleMode }, onBold = { applyStyle('b') }, onItalic = { applyStyle('i') }, onNormal = ::clearStyle, onCloseStyle = { styleMode = false }, onCheck = { toggleKind(Kind.Check) }, onList = { toggleKind(Kind.Bullet) },
-                    onHighlight = { toggleFmt('h') }, onUnderline = { toggleFmt('u') }, onStrike = { toggleFmt('s') },
-                    onDivider = ::insertDivider,
-                    onImage = pickImage, onDraw = { focusManager.clearFocus(); drawing = 0L },
+                    underlineOn = styleMode && isMarked('u'), strikeOn = styleMode && isMarked('s'), highlightOn = styleMode && isMarked('h'),
+                    onText = { styleMode = !styleMode }, onBold = { applyStyle('b') }, onItalic = { applyStyle('i') }, onNormal = ::clearStyle, onCloseStyle = { styleMode = false },
+                    onUnderline = { toggleMark('u') }, onStrike = { toggleMark('s') }, onHighlight = { toggleMark('h') },
+                    onCheck = { toggleKind(Kind.Check) }, onList = { toggleKind(Kind.Bullet) }, onDivider = { insertBlock(Kind.Divider) },
+                    onImage = pickImage, onDraw = { focusManager.clearFocus(); drawing = 0L }, onColor = { focusManager.clearFocus(); colorSheet = true },
                 )
             }
         }
@@ -438,11 +602,9 @@ fun EditorScreen(
         NoteMenu(
             menu, safeTop(36.dp) + 56.dp,
             listOf(
-                MenuItem(Ico.Sparkle, "Note color") { menu = false; focusManager.clearFocus(); colorSheet = true },
                 MenuItem(Ico.Pin, if (pinned) "Unpin note" else "Pin note") { pinned = !pinned; menu = false; toast(if (pinned) "Note pinned" else "Note unpinned") },
-                MenuItem(Ico.Share, "Share") { menu = false; shareNote() },
+                MenuItem(Ico.Rearrange, "Rearrange") { enterRearrange() },
                 MenuItem(Ico.Upload, "Export note") { menu = false; scope.launch { persist(); if (id != 0L) onExport(id) else toast("Write something first") } },
-                MenuItem(Ico.Folder, "Move to folder") { menu = false; folderMenu = true },
                 MenuItem(Ico.Lock, if (locked) "Unlock note" else "Lock note") { locked = !locked; menu = false; toast(if (locked) "Locked. Find it in Folders > Locked notes" else "Note unlocked") },
                 MenuItem(Ico.Duplicate, "Duplicate") { menu = false; scope.launch { persist(); if (id != 0L) onDuplicate(id) } },
                 MenuItem(Ico.Trash, "Delete note", destructive = true) { menu = false; confirmDelete = true },
@@ -451,10 +613,38 @@ fun EditorScreen(
         )
         NoteMenu(
             folderMenu, safeTop(36.dp) + 56.dp,
-            folders.map { f -> MenuItem(Ico.Folder, f.name) { folderId = f.id; folderMenu = false } },
+            folders.map { f -> MenuItem(Ico.Folder, f.name) { folderId = f.id; folderMenu = false } } +
+                MenuItem(Ico.FolderPlus, "New folder") { folderMenu = false; newFolderDialog = true } +
+                (if (folder != null) listOf(MenuItem(Ico.Close, "Remove folder", destructive = true) { folderId = -1L; folderMenu = false }) else emptyList()),
             onDismiss = { folderMenu = false },
         )
+        NewFolderDialog(newFolderDialog, { n, st -> newFolderDialog = false; onCreateFolder(n, st) { fid -> folderId = fid } }, { newFolderDialog = false })
         ColorSheet(colorSheet, colorKey, { colorKey = it }, { colorSheet = false })
+        val imgs = imageNames()
+        ActionSheet(
+            shareSheet, "Share note", { shareSheet = false },
+            listOf(
+                MenuItem(Ico.ShareText, "Share as text") { shareSheet = false; shareNote() },
+                MenuItem(Ico.ShareImage, if (imgs.isEmpty()) "Share images (none in this note)" else "Share images (${imgs.size})") {
+                    shareSheet = false
+                    if (imgs.isEmpty()) toast("This note has no images") else { com.nsa.notes.data.platformShareImages(imgs); if (id != 0L) onShared(id) }
+                },
+            ),
+        )
+        val em = lines.firstOrNull { it.id == elementMenu }
+        ActionSheet(
+            em != null, when (em?.kind) { Kind.Image -> "Image"; Kind.Drawing -> "Drawing"; else -> "Divider" }, { elementMenu = null },
+            buildList {
+                add(MenuItem(Ico.Rearrange, "Rearrange") { enterRearrange() })
+                if (em?.kind == Kind.Image) add(MenuItem(Ico.Image, "View full size") { val names = imageNames(); viewer = names to names.indexOf(em.text).coerceAtLeast(0); elementMenu = null })
+                if (em?.kind == Kind.Drawing) add(MenuItem(Ico.Draw, "Edit drawing") { drawing = em.id; elementMenu = null })
+                add(MenuItem(Ico.Trash, if (em?.kind == Kind.Divider) "Remove divider" else "Delete", destructive = true) {
+                    val target = em
+                    elementMenu = null
+                    if (target != null) { if (target.kind == Kind.Divider) removeLine(target.id) else pendingRemove = target.id }
+                })
+            },
+        )
         androidx.compose.animation.AnimatedVisibility(drawing != null, enter = androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(tween(300)) { it / 10 }, exit = androidx.compose.animation.fadeOut(tween(160))) {
             val target = drawing
             val existing = lines.firstOrNull { it.id == target }
@@ -468,6 +658,14 @@ fun EditorScreen(
                 },
             )
         }
+        androidx.compose.animation.AnimatedVisibility(viewer != null, enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(160))) {
+            viewer?.let { (names, start) -> ImageViewer(names, start, { viewer = null }, toast) }
+        }
+        val pr = lines.firstOrNull { it.id == pendingRemove }
+        ConfirmDialog(
+            pr != null, if (pr?.kind == Kind.Drawing) "Delete this drawing? You can't undo this action." else "Delete this image? You can't undo this action.", "Delete",
+            onConfirm = { pr?.let { removeLine(it.id) }; pendingRemove = null }, onDismiss = { pendingRemove = null },
+        )
         ConfirmDialog(
             confirmDelete, "Are you sure you want to delete this note? You can't undo this action.", "Delete",
             onConfirm = { confirmDelete = false; scope.launch { if (id != 0L) onTrash(id); onClose() } }, onDismiss = { confirmDelete = false },
@@ -475,20 +673,62 @@ fun EditorScreen(
     }
 }
 
+/** Bottom sheet with a title and tappable rows (share options, element actions). */
+@Composable
+private fun ActionSheet(visible: Boolean, title: String, onDismiss: () -> Unit, items: List<MenuItem>) {
+    val c = N.c
+    com.nsa.notes.ui.Scrim(visible, alpha = 0.32f, onDismiss = onDismiss)
+    androidx.compose.animation.AnimatedVisibility(
+        visible, Modifier.fillMaxSize(),
+        enter = androidx.compose.animation.slideInVertically(tween(360, easing = com.nsa.notes.ui.SpringyOut)) { it } + androidx.compose.animation.fadeIn(tween(200)),
+        exit = androidx.compose.animation.slideOutVertically(tween(220)) { it } + androidx.compose.animation.fadeOut(tween(180)),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(24.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .background(c.surface, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).androidxNoClick()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp + navBottom()),
+            ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(CircleShape).background(c.outline))
+                T(title, 18f, FontWeight.Bold, c.ink, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp))
+                items.forEach { item ->
+                    Row(
+                        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).pressable(scaleDown = 0.98f) { item.onClick() }.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        SvgIcon(item.icon, size = 24.dp, tint = if (item.destructive) c.danger else c.ink, strokeWidth = 1.8f)
+                        T(item.label, 16f, FontWeight.Medium, if (item.destructive) c.danger else c.ink)
+                    }
+                }
+            }
+        }
+    }
+}
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun LineRow(
-    line: Line, showHint: Boolean, requester: FocusRequester, onChange: (TextFieldValue) -> Unit, onFocus: () -> Unit,
-    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onRemove: () -> Unit = {},
+    line: Line, showHint: Boolean, requester: FocusRequester, rearrange: Boolean, dragging: Boolean, onChange: (TextFieldValue) -> Unit, onFocus: () -> Unit,
+    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {},
 ) {
     val c = N.c
-    if (line.kind == Kind.Divider) { Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(2.dp).clip(CircleShape).background(c.outline)); return }
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    if (line.kind == Kind.Divider) {
+        Box(
+            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !rearrange, onLongClick = onElementMenu, onClick = onElementMenu).semantics { contentDescription = "Divider" },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(if (dragging) c.accent else c.outline)) }
+        return
+    }
     if (line.kind == Kind.Image || line.kind == Kind.Drawing) {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth())
-            else DrawingView(line.text, Modifier.pressable(scaleDown = 0.98f, onClick = onEdit))
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove), contentAlignment = Alignment.Center) {
+            Box(Modifier.combinedClickable(src, null, enabled = !rearrange, onLongClick = onElementMenu, onClick = if (line.kind == Kind.Image) onOpenImage else onEdit)) {
+                if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth()) else DrawingView(line.text)
+            }
+            if (!rearrange) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove).semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
                 SvgIcon(Ico.Close, size = 16.dp, tint = c.ink, strokeWidth = 2.4f)
+            } else Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
+                SvgIcon(Ico.Grip, size = 18.dp, tint = c.muted, strokeWidth = 2f)
             }
         }
         return
@@ -499,18 +739,21 @@ private fun LineRow(
         Kind.Bullet -> style(N.t.jakarta, 16f, FontWeight.Normal, c.ink, 0f, 1.4f)
         else -> style(N.t.jakarta, 17f, FontWeight.Normal, c.ink, 0f, 1.6f)
     }
-    val deco = buildList { if ('u' in line.fmt) add(TextDecoration.Underline); if ('s' in line.fmt || (line.kind == Kind.Check && line.done)) add(TextDecoration.LineThrough) }
+    val hl = if (c.dark) Color(0x66FFB74D) else Color(0xFFFFE08A)
+    val deco = buildList { if ('u' in line.fmt.substringBefore(';')) add(TextDecoration.Underline); if ('s' in line.fmt.substringBefore(';') || (line.kind == Kind.Check && line.done)) add(TextDecoration.LineThrough) }
     val styled = textStyle.copy(
         textDecoration = if (deco.isEmpty()) TextDecoration.None else TextDecoration.combine(deco),
-        background = if ('h' in line.fmt) (if (c.dark) Color(0x66FFB74D) else Color(0xFFFFE08A)) else Color.Unspecified,
+        background = if ('h' in line.fmt.substringBefore(';')) hl else Color.Unspecified,
     )
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    val boxMod = if (rearrange) Modifier.clip(RoundedCornerShape(16.dp)).background(if (dragging) c.peach else c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f))
+        .border(1.dp, if (dragging) c.accent else c.outline, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp) else Modifier
+    Row(Modifier.fillMaxWidth().then(boxMod), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         when (line.kind) {
             Kind.Check -> {
                 val bg by animateColorAsState(if (line.done) c.accent else Color.Transparent, tween(200), label = "cb")
                 Box(
                     Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(7.dp)).background(bg)
-                        .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(scaleDown = 0.85f, onClick = onToggleDone),
+                        .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(enabled = !rearrange, scaleDown = 0.85f, onClick = onToggleDone),
                     contentAlignment = Alignment.Center,
                 ) { if (line.done) SvgIcon(Ico.Check, size = 14.dp, tint = Color.White, strokeWidth = 3.5f) }
             }
@@ -520,62 +763,94 @@ private fun LineRow(
         Box(Modifier.weight(1f)) {
             if (line.text.isEmpty() && showHint) T("Start writing your note...", 17f, FontWeight.Normal, c.hint, lineHeight = 1.6f)
             BasicTextField(
-                line.value, onChange, textStyle = styled, cursorBrush = SolidColor(c.accent), visualTransformation = remember(line.fmt) { spanTransformation(line.fmt) },
+                guarded(line.value), { nv -> unguard(nv, line.value, onChange, onBackspace) }, enabled = !rearrange, textStyle = styled, cursorBrush = SolidColor(c.accent), visualTransformation = remember(line.fmt, hl) { spanTransformation(line.fmt, hl) },
                 modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { if (it.isFocused) onFocus() }
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key == Key.Backspace && line.value.selection.collapsed && line.value.selection.start == 0) onBackspace() else false
                     },
             )
         }
+        if (rearrange) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
     }
 }
 
+/** Compact floating toolbar: nine tools that fit one row, plus a text-style row (Normal, B, I, U, S, highlight, close). */
 @Composable
 private fun Toolbar(
-    modifier: Modifier, active: String, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit, onText: () -> Unit, onCheck: () -> Unit, onList: () -> Unit, onHighlight: () -> Unit,
-    onUnderline: () -> Unit, onStrike: () -> Unit, onDivider: () -> Unit, onImage: () -> Unit, onDraw: () -> Unit,
-    styleMode: Boolean = false, boldOn: Boolean = false, italicOn: Boolean = false, onBold: () -> Unit = {}, onItalic: () -> Unit = {}, onNormal: () -> Unit = {}, onCloseStyle: () -> Unit = {},
+    modifier: Modifier, active: String, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit, onText: () -> Unit, onCheck: () -> Unit, onList: () -> Unit,
+    onHighlight: () -> Unit, onUnderline: () -> Unit, onStrike: () -> Unit, onDivider: () -> Unit, onImage: () -> Unit, onDraw: () -> Unit, onColor: () -> Unit,
+    styleMode: Boolean = false, boldOn: Boolean = false, italicOn: Boolean = false, underlineOn: Boolean = false, strikeOn: Boolean = false, highlightOn: Boolean = false,
+    onBold: () -> Unit = {}, onItalic: () -> Unit = {}, onNormal: () -> Unit = {}, onCloseStyle: () -> Unit = {},
 ) {
     val c = N.c
-    val shape = RoundedCornerShape(30.dp)
-    val base = modifier.fillMaxWidth().height(60.dp).shadow(8.dp, shape, ambientColor = c.accent.copy(alpha = .10f), spotColor = c.accent.copy(alpha = .10f))
+    val shape = RoundedCornerShape(28.dp)
+    val base = modifier.fillMaxWidth().height(52.dp).shadow(8.dp, shape, ambientColor = c.accent.copy(alpha = .10f), spotColor = c.accent.copy(alpha = .10f))
         .background(c.nav, shape).border(BorderStroke(1.dp, if (c.dark) c.outlineSoft else Color(0xFFF3DFD0)), shape).clip(shape)
-    if (styleMode) {
-        Row(base.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            ToolLabel("Normal", "Normal text", false, onNormal, FontWeight.Normal, false)
-            ToolLabel("B", "Bold", boldOn, onBold, FontWeight.Bold, false)
-            ToolLabel("I", "Italic", italicOn, onItalic, FontWeight.Normal, true)
-            ToolIcon(Ico.Close, false, onCloseStyle)
+    BoxWithConstraints(base) {
+        if (styleMode) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                ToolLabel("Normal", "Normal text", false, onNormal, Modifier.weight(1.9f), FontWeight.Normal, false, TextDecoration.None, 14f)
+                ToolLabel("B", "Bold", boldOn, onBold, Modifier.weight(1f), FontWeight.Bold, false, TextDecoration.None)
+                ToolLabel("I", "Italic", italicOn, onItalic, Modifier.weight(1f), FontWeight.Normal, true, TextDecoration.None)
+                ToolLabel("U", "Underline", underlineOn, onUnderline, Modifier.weight(1f), FontWeight.Normal, false, TextDecoration.Underline)
+                ToolLabel("S", "Strikethrough", strikeOn, onStrike, Modifier.weight(1f), FontWeight.Normal, false, TextDecoration.LineThrough)
+                ToolIcon(Ico.Marker, highlightOn, onHighlight, Modifier.weight(1f), label = "Highlight")
+                Box(
+                    Modifier.weight(1f).height(40.dp).padding(horizontal = 2.dp).clip(CircleShape).background(c.peach).pressable(scaleDown = 0.88f, onClick = onCloseStyle).semantics { contentDescription = "Close" },
+                    contentAlignment = Alignment.Center,
+                ) { SvgIcon(Ico.Close, size = 18.dp, tint = c.accent, strokeWidth = 2.6f) }
+            }
+        } else {
+            val itemW = ((maxWidth - 12.dp) / 9).coerceAtLeast(40.dp)
+            Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolIcon(Ico.TextA, 'A' in active, onText, Modifier.width(itemW), label = "Text style")
+                ToolIcon(Ico.Checklist, 'C' in active, onCheck, Modifier.width(itemW), label = "Checklist")
+                ToolIcon(Ico.ListBullets, 'L' in active, onList, Modifier.width(itemW), label = "Bullets")
+                ToolIcon(Ico.Image, false, onImage, Modifier.width(itemW), label = "Insert images")
+                ToolIcon(Ico.DrawPen2, false, onDraw, Modifier.width(itemW), label = "Draw")
+                ToolIcon(Ico.Separator, false, onDivider, Modifier.width(itemW), label = "Divider")
+                ToolIcon(Ico.PaletteColor, false, onColor, Modifier.width(itemW), label = "Note color")
+                ToolIcon(Ico.Undo, false, onUndo, Modifier.width(itemW), enabled = canUndo, label = "Undo")
+                ToolIcon(Ico.Redo, false, onRedo, Modifier.width(itemW), enabled = canRedo, label = "Redo")
+            }
         }
-        return
     }
-    Row(base.androidxHScroll().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ToolIcon(Ico.TextA, 'A' in active, onText); ToolIcon(Ico.Checklist, 'C' in active, onCheck); ToolIcon(Ico.ListBullets, 'L' in active, onList)
-        ToolIcon(Ico.Image, false, onImage); ToolIcon(Ico.Draw, false, onDraw); ToolIcon(Ico.Pen, 'h' in active, onHighlight); ToolIcon(Ico.Underline, 'u' in active, onUnderline)
-        ToolIcon(Ico.Strike, 's' in active, onStrike); ToolIcon(Ico.DividerLine, false, onDivider)
-        ToolIcon(Ico.Undo, false, onUndo, enabled = canUndo); ToolIcon(Ico.Redo, false, onRedo, enabled = canRedo)
+}
+
+/** Shown instead of the toolbar while rearranging: just undo / redo. */
+@Composable
+private fun RearrangeBar(modifier: Modifier, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
+    val c = N.c
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        modifier.height(52.dp).shadow(8.dp, shape, ambientColor = c.accent.copy(alpha = .10f), spotColor = c.accent.copy(alpha = .10f))
+            .background(c.nav, shape).border(BorderStroke(1.dp, if (c.dark) c.outlineSoft else Color(0xFFF3DFD0)), shape).clip(shape).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        T("Hold and drag to reorder", 13f, FontWeight.Medium, c.muted, modifier = Modifier.padding(horizontal = 10.dp))
+        ToolIcon(Ico.Undo, false, onUndo, Modifier.width(48.dp), enabled = canUndo, label = "Undo")
+        ToolIcon(Ico.Redo, false, onRedo, Modifier.width(48.dp), enabled = canRedo, label = "Redo")
     }
 }
 
 @Composable
-private fun ToolLabel(text: String, desc: String, on: Boolean, onClick: () -> Unit, weight: FontWeight, italic: Boolean) {
+private fun ToolLabel(text: String, desc: String, on: Boolean, onClick: () -> Unit, modifier: Modifier, weight: FontWeight, italic: Boolean, deco: TextDecoration, size: Float = 17f) {
     val c = N.c
     val bg by animateColorAsState(if (on) c.peach else Color.Transparent, tween(180), label = "tl")
-    Box(Modifier.semantics { contentDescription = desc }.size(width = 76.dp, height = 44.dp).clip(RoundedCornerShape(16.dp)).background(bg).pressable(scaleDown = 0.88f, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.semantics { contentDescription = desc }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(scaleDown = 0.88f, onClick = onClick), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.text.BasicText(
-            text, style = style(N.t.jakarta, 17f, if (text == "B") FontWeight.Bold else weight, if (on) c.accent else c.ink)
-                .copy(fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal),
+            text, style = style(N.t.jakarta, size, weight, if (on) c.accent else c.ink)
+                .copy(fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal, textDecoration = deco),
         )
     }
 }
 
 @Composable
-private fun ToolIcon(icon: String, on: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
-    val label = when (icon) { Ico.Undo -> "Undo"; Ico.Redo -> "Redo"; Ico.TextA -> "Text style"; Ico.Close -> "Close"; Ico.Checklist -> "Checklist"; Ico.ListBullets -> "Bullets"; Ico.Image -> "Insert image"; Ico.Draw -> "Draw"; Ico.Pen -> "Highlight"; Ico.Underline -> "Underline"; Ico.Strike -> "Strikethrough"; Ico.DividerLine -> "Divider"; else -> icon }
+private fun ToolIcon(icon: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = icon) {
     val c = N.c
     val bg by animateColorAsState(if (on) c.peach else Color.Transparent, tween(180), label = "tb")
-    Box(Modifier.semantics { contentDescription = label }.size(width = 56.dp, height = 44.dp).clip(RoundedCornerShape(16.dp)).background(bg).pressable(enabled = enabled, scaleDown = 0.82f, onClick = onClick), contentAlignment = Alignment.Center) {
-        SvgIcon(icon, size = 20.dp, tint = if (on) c.accent else if (enabled) c.ink else c.hint, strokeWidth = 1.8f)
+    Box(modifier.semantics { contentDescription = label }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(enabled = enabled, scaleDown = 0.82f, onClick = onClick), contentAlignment = Alignment.Center) {
+        SvgIcon(icon, size = 22.dp, tint = if (on) c.accent else if (enabled) c.ink else c.hint, strokeWidth = 1.8f)
     }
 }
 

@@ -148,6 +148,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                         EditorScreen(
                             id, folder, folders, { nav.pop() }, vm::loadNote, vm::saveNote,
                             vm::trashNote, vm::duplicate, vm::markShared, { vm.toast(it) }, { nid -> vm.exportBackup(nid) { b -> saveFile("note-$nid-${com.nsa.notes.data.dateStamp()}.zip", b) } },
+                            { n, st, cb -> vm.addFolder(n, st, cb) },
                         )
                     }
                     route.startsWith("folder/") -> {
