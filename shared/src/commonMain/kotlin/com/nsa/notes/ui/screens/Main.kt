@@ -92,11 +92,11 @@ fun PillNav(selected: String, onSelect: (String) -> Unit, modifier: Modifier = M
         modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 16.dp + navBottom()).height(72.dp)
             .drawBehind {
                 // Layered soft glow (a blur-free shadow that renders identically on Android and iOS): grows outwards, a bit heavier below.
-                val steps = 18
+                val steps = 10
                 for (i in steps downTo 1) {
-                    val grow = i * 2.4.dp.toPx()
+                    val grow = i * 1.5.dp.toPx()
                     drawRoundRect(
-                        Color(0xFF8A3E0E).copy(alpha = (if (c.dark) 0.060f else 0.040f) * (1f - i / (steps + 3f)) * 2f),
+                        Color(0xFF8A3E0E).copy(alpha = (if (c.dark) 0.050f else 0.028f) * (1f - i / (steps + 2f)) * 2f),
                         topLeft = androidx.compose.ui.geometry.Offset(-grow, -grow * 0.55f + 6.dp.toPx()),
                         size = androidx.compose.ui.geometry.Size(size.width + grow * 2, size.height + grow * 1.5f),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(36.dp.toPx() + grow),
