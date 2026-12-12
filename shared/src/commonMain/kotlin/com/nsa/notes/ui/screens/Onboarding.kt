@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -95,6 +96,23 @@ private fun HeroBackground(blobsFlipped: Boolean, content: @Composable BoxScopeS
     }
 }
 
+/** Fades a group of overlapping cards as ONE layer so they never show through each other while appearing. */
+@Composable
+private fun GroupFade(delayMs: Int, durationMs: Int, content: @Composable () -> Unit) {
+    val g = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay(delayMs.toLong()); g.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing)) }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = g.value; compositingStrategy = CompositingStrategy.Offscreen }) { content() }
+}
+
+/** Like fadeUp but turns opaque almost immediately, so a card never looks see-through against the card behind it. */
+@Composable
+private fun Modifier.riseIn(delayMs: Int, durationMs: Int, distance: Dp = 60.dp): Modifier {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay(delayMs.toLong()); p.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing)) }
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { distance.toPx() }
+    return this.graphicsLayer { alpha = (p.value * 5f).coerceAtMost(1f); translationY = (1f - p.value) * px }
+}
+
 class BoxScopeStage(val box: androidx.compose.foundation.layout.BoxScope, val width: Dp, val height: Dp)
 
 @Composable
@@ -121,8 +139,10 @@ fun SplashScreen(onNext: () -> Unit, onSkip: () -> Unit) {
 
             val dy = ((height - 844.dp) * 0.45f).coerceAtLeast(0.dp)
             // Back card (blurred, tilted)
-            TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp))
-            FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
+            GroupFade(150, 700) {
+                TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp)
+                FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
+            }
             BottomCopy(
                 title = "Every idea starts\nwith a note", body = "Write it down in seconds and pin what matters, so nothing slips away.", width = width,
                 modifier = Modifier.align(Alignment.BottomStart),
@@ -159,7 +179,6 @@ private fun FloatingNoteCard(modifier: Modifier) {
     Box(
         modifier.graphicsLayer {
             val p = rise.value
-            alpha = p
             translationY = (1f - p) * 60.dp.toPx() + (-8.dp.toPx() * t)
             rotationZ = -8f + 4f * p + (-1.5f * t)
         }.size(262.dp, 340.dp)
@@ -226,7 +245,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             val selected = remember { Animatable(0f) }
             LaunchedEffect(Unit) { delay(1900); selected.animateTo(1f, tween(400)) }
             Column(
-                Modifier.offset(36.dp, 182.dp + dy).width(width - 72.dp).fadeUp(400, 900, 60.dp)
+                Modifier.offset(36.dp, 182.dp + dy).width(width - 72.dp).riseIn(400, 900)
                     .shadow(40.dp, RoundedCornerShape(30.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
                     .background(Cream, RoundedCornerShape(30.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -244,7 +263,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             val bob = rememberInfiniteTransition(label = "bob")
             val bobT by bob.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, delayMillis = 3000, easing = FastOutSlowInEasing), RepeatMode.Reverse), "bob")
             Column(
-                Modifier.offset(36.dp, 362.dp + dy).width(width - 72.dp).fadeUp(2100, 900, 60.dp).graphicsLayer { translationY = -7.dp.toPx() * bobT }
+                Modifier.offset(36.dp, 362.dp + dy).width(width - 72.dp).riseIn(2100, 900).graphicsLayer { translationY = -7.dp.toPx() * bobT }
                     .shadow(30.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
                     .background(Cream, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 16.dp),
             ) {
@@ -298,22 +317,24 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val stageW = minOf(maxWidth, 480.dp)
-            val dy = ((maxHeight - 844.dp) * 0.3f).coerceAtLeast(0.dp)
+            val dy = ((maxHeight - 844.dp) * 0.3f).coerceAtLeast(0.dp) + (safeTop(28.dp) - 28.dp).coerceAtLeast(0.dp) * 0.6f
             Box(Modifier.align(Alignment.TopCenter).width(stageW).fillMaxSize()) {
                 IconButton(Ico.BackBold, onBack, Modifier.offset(16.dp, safeTop(28.dp)), 44.dp, 22.dp, c.ink, 2.6f, if (c.dark) c.peach else Color(0xFFF6E7D8))
                 Box(Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = safeTop(28.dp)).height(44.dp).clip(RoundedCornerShape(22.dp)).pressable(onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     T("Skip", 15f, FontWeight.Bold, c.accentDark)
                 }
-                Column(Modifier.offset(24.dp, safeTop(104.dp)).width(stageW - 48.dp)) {
+                Column(Modifier.offset(24.dp, safeTop(28.dp) + 76.dp).width(stageW - 48.dp)) {
                     Display("Keep every note\nsafe and synced", 38f, c.ink, Modifier.fadeUp(100, 700), 1.08f)
                     T("Continue with your Google account to back up your notes and open them on any device.", 15f, FontWeight.SemiBold, c.ink2, Modifier.padding(top = 12.dp).widthIn(max = 320.dp).fadeUp(200, 700), lineHeight = 1.5f)
                 }
                 // Illustration: two tinted cards behind a white sample note
                 val spread = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { delay(500); spread.animateTo(1f, tween(900, easing = SpringyOut)) }
-                TiltedCard(150.dp, 312.dp + dy, 170.dp, 228.dp, 10f, Color(0xFFF5A465), 26.dp, Modifier.fadeUp(100, 800), { spread.value })
-                TiltedCard(69.dp, 308.dp + dy, 170.dp, 228.dp, -10f, Color(0xFFFFE3CB), 26.dp, Modifier.fadeUp(200, 800), { spread.value })
-                WelcomeCard(Modifier.offset(96.dp, 318.dp + dy))
+                GroupFade(150, 600) {
+                    TiltedCard(150.dp, 312.dp + dy, 170.dp, 228.dp, 4f, Color(0xFFF5A465), 26.dp, Modifier, { spread.value })
+                    TiltedCard(69.dp, 308.dp + dy, 170.dp, 228.dp, -4f, Color(0xFFFFE3CB), 26.dp, Modifier, { spread.value })
+                    WelcomeCard(Modifier.offset(96.dp, 318.dp + dy))
+                }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp + com.nsa.notes.ui.navBottom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlineButton(onGoogle, Modifier.fadeUp(600, 600), 60.dp) {
                         if (busy) T("Signing in…", 17f, FontWeight.Bold, c.ink) else {
@@ -343,7 +364,7 @@ private fun WelcomeCard(modifier: Modifier) {
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(300); rise.animateTo(1f, tween(1000, easing = SpringyOut)) }
     Column(
-        modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 40.dp.toPx() - 8.dp.toPx() * t; rotationZ = -8f * (1f - rise.value) - 1.5f * t }
+        modifier.graphicsLayer { translationY = (1f - rise.value) * 40.dp.toPx() - 8.dp.toPx() * t; rotationZ = -10f * (1f - rise.value) - 4.5f - 3.5f * t }
             .size(188.dp, 228.dp).background(Color.White, RoundedCornerShape(26.dp)).padding(18.dp),
     ) {
         Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFE3CB)).padding(horizontal = 10.dp, vertical = 5.dp)) { T("Personal", 11f, FontWeight.Bold, Color(0xFF8A3E0E)) }
