@@ -135,14 +135,15 @@ private fun NavItem(route: String, label: String, icon: String, selected: Boolea
 fun FabButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Int = 28, pulse: Boolean = false) {
     val c = N.c
     Box(modifier.size(64.dp), contentAlignment = Alignment.Center) {
-        if (pulse) {
-            val t = rememberInfiniteTransition(label = "ripple")
-            val s by t.animateFloat(1f, 1.7f, infiniteRepeatable(tween(2200), RepeatMode.Restart), "rs")
-            val a by t.animateFloat(0.4f, 0f, infiniteRepeatable(tween(2200), RepeatMode.Restart), "ra")
-            Box(Modifier.size(64.dp).graphicsLayer { scaleX = s; scaleY = s; alpha = a }.background(c.accent, CircleShape))
-        }
         Box(
-            Modifier.size(64.dp).pop(800, 600).shadow(8.dp, CircleShape, ambientColor = c.accent.copy(alpha = .4f), spotColor = c.accent.copy(alpha = .4f))
+            Modifier.size(64.dp).pop(800, 600).drawBehind {
+                // Same light layered glow as the bottom bar (renders identically on Android and iOS).
+                val steps = 8
+                for (i in steps downTo 1) {
+                    val grow = i * 1.4.dp.toPx()
+                    drawCircle(Color(0xFF8A3E0E).copy(alpha = 0.016f * (1f - i / (steps + 2f)) * 2f), radius = size.minDimension / 2 + grow, center = center.copy(y = center.y + 3.dp.toPx()))
+                }
+            }
                 .clip(CircleShape).background(c.accent).pressable(scaleDown = 0.9f, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { SvgIcon(icon, size = iconSize.dp, tint = Color.White, strokeWidth = 2.8f) }
