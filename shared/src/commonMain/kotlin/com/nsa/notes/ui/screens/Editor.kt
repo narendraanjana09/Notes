@@ -299,10 +299,33 @@ fun EditorScreen(
     }
     fun applyBody(b: String) {
         val hadFocus = focusedLine >= 0
-        val at = indexOfFocusedOrNeg()
-        if (b != bodyNow) applying = true; lastRecorded = b; rebuild(b)
-        if (hadFocus && !rearrange) lines.indices.reversed().firstOrNull { it <= at.coerceAtLeast(0) && lines[it].kind.isText }?.let { focusRequest = lines[it].id }
-            ?: lines.firstOrNull { it.kind.isText }?.let { if (!rearrange) focusRequest = it.id }
+        if (b != bodyNow) applying = true; lastRecorded = b
+        val blocks = NoteBody.parse(b).ifEmpty { listOf(Block.Paragraph("")) }
+        val fresh = blocks.map { it.toLine(-1L) }
+        val sameShape = fresh.size == lines.size && fresh.indices.all { fresh[it].kind == lines[it].kind }
+        var target = -1; var cursor = 0
+        if (sameShape) {
+            // Update in place: ids stay, so the focused field (and the keyboard) is untouched.
+            for (i in fresh.indices) {
+                val old = lines[i]; val nw = fresh[i]
+                if (old.kind.isText && old.text != nw.text) {
+                    var p = 0; val m = minOf(old.text.length, nw.text.length)
+                    while (p < m && old.text[p] == nw.text[p]) p++
+                    var sfx = 0
+                    while (sfx < m - p && old.text[old.text.length - 1 - sfx] == nw.text[nw.text.length - 1 - sfx]) sfx++
+                    target = i; cursor = nw.text.length - sfx
+                } else if (target < 0 && old.kind.isText && (old.fmt != nw.fmt || old.done != nw.done)) { target = i; cursor = old.value.selection.end.coerceAtMost(nw.text.length) }
+                old.fmt = nw.fmt; old.done = nw.done
+                old.value = TextFieldValue(nw.text, if (i == target) TextRange(cursor) else TextRange(old.value.selection.end.coerceAtMost(nw.text.length)))
+            }
+        } else {
+            val before = lines.map { it.text to it.kind }
+            lines.clear(); blocks.forEach { lines.add(it.toLine(nextId++)) }
+            target = lines.indices.firstOrNull { i -> before.getOrNull(i) != (lines[i].text to lines[i].kind) } ?: 0
+            if (!lines[target].kind.isText) target = lines.indices.firstOrNull { lines[it].kind.isText } ?: -1
+            if (target >= 0) { cursor = lines[target].text.length; lines[target].value = lines[target].value.copy(selection = TextRange(cursor)) }
+        }
+        if (hadFocus && !rearrange && target >= 0 && lines[target].id != focusedLine) focusRequest = lines[target].id
     }
     fun flushHistory() { val prev = lastRecorded; if (prev != null && prev != bodyNow) { undoStack.add(prev); lastRecorded = bodyNow; redoStack.clear() } }
     fun undo() { flushHistory(); if (undoStack.isEmpty()) return; val cur = bodyNow; redoStack.add(cur); applyBody(undoStack.removeAt(undoStack.lastIndex)) }
