@@ -22,10 +22,7 @@ expect suspend fun loadStoredImage(name: String): ImageBitmap?
 /** Removes a picture from private storage. */
 expect fun deleteStoredImage(name: String)
 
-/** Encrypts a picture file that was stored before encryption existed (no-op if already encrypted or missing). */
-expect fun sealStoredImage(name: String)
-
-/** Decrypted bytes of a stored picture (for backups), or null if absent. */
+/** Raw bytes of a stored picture (for backups), or null if absent. */
 expect fun readStoredImageBytes(name: String): ByteArray?
 /** Writes a picture restored from a backup. */
 expect fun writeStoredImageBytes(name: String, bytes: ByteArray)

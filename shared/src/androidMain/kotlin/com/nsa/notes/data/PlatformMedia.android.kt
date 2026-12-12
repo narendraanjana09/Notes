@@ -27,8 +27,7 @@ private fun importImage(uri: Uri, max: Int = 1600): String? {
     while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= max) sample *= 2
     val bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
     val name = "img_${nowMillis()}.jpg"
-    val buf = java.io.ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, 88, buf)
-    File(imagesDir(), name).writeBytes(com.nsa.notes.crypto.Vault.sealBytes(buf.toByteArray(), name))
+    File(imagesDir(), name).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
     return name
 }
 
@@ -46,7 +45,7 @@ actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit {
 
 actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispatchers.IO) {
     runCatching {
-        val plain = readStoredImageBytes(name) ?: return@runCatching false
+        val src = File(imagesDir(), name).takeIf { it.exists() } ?: return@runCatching false
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "Notes_" + name)
             put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -55,20 +54,15 @@ actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispa
         if (android.os.Build.VERSION.SDK_INT < 29) return@runCatching false
         val cr = AndroidContext.app.contentResolver
         val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-        cr.openOutputStream(uri)?.use { out -> out.write(plain) }
+        cr.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
         true
     }.getOrDefault(false)
 }
 
 actual fun platformShareImages(names: List<String>) {
     val ctx = AndroidContext.activity ?: AndroidContext.app
-    File(AndroidContext.app.cacheDir, "shared").listFiles()?.forEach { it.delete() }   // drop plain copies from earlier shares
     val uris = ArrayList<Uri>(names.mapNotNull { n ->
-        readStoredImageBytes(n)?.let { bytes ->
-            // Pictures are encrypted at rest, so share a short-lived plain copy from the cache folder.
-            val tmp = File(AndroidContext.app.cacheDir, "shared").also { it.mkdirs() }.let { File(it, n) }.also { it.writeBytes(bytes) }
-            androidx.core.content.FileProvider.getUriForFile(AndroidContext.app, AndroidContext.app.packageName + ".files", tmp)
-        }
+        File(imagesDir(), n).takeIf { it.exists() }?.let { androidx.core.content.FileProvider.getUriForFile(AndroidContext.app, AndroidContext.app.packageName + ".files", it) }
     })
     if (uris.isEmpty()) return
     val send = if (uris.size == 1) android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, uris[0])
@@ -80,28 +74,21 @@ actual fun platformShareImages(names: List<String>) {
 }
 
 actual suspend fun loadStoredImage(name: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    val bytes = readStoredImageBytes(name)
-    if (bytes == null) null else runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+    val f = File(imagesDir(), name)
+    if (!f.exists()) null else runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull()
 }
 
 actual fun deleteStoredImage(name: String) { File(imagesDir(), name).delete() }
 
-actual fun readStoredImageBytes(name: String): ByteArray? =
-    File(imagesDir(), name).takeIf { it.exists() }?.readBytes()?.let { com.nsa.notes.crypto.Vault.openBytes(it, name) }
+actual fun readStoredImageBytes(name: String): ByteArray? = File(imagesDir(), name).takeIf { it.exists() }?.readBytes()
 
-actual fun sealStoredImage(name: String) {
-    val f = File(imagesDir(), name).takeIf { it.exists() } ?: return
-    val raw = f.readBytes()
-    if (!com.nsa.notes.crypto.Vault.isSealedBytes(raw)) f.writeBytes(com.nsa.notes.crypto.Vault.sealBytes(raw, name))
-}
-
-actual fun writeStoredImageBytes(name: String, bytes: ByteArray) { val n = File(name).name; File(imagesDir(), n).writeBytes(com.nsa.notes.crypto.Vault.sealBytes(bytes, n)) }
+actual fun writeStoredImageBytes(name: String, bytes: ByteArray) { File(imagesDir(), File(name).name).writeBytes(bytes) }
 
 @Composable
 actual fun rememberFileExporter(): (name: String, bytes: ByteArray) -> Unit {
     val pending = androidx.compose.runtime.remember { arrayOfNulls<ByteArray>(1) }
     val scope = rememberCoroutineScope()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val data = pending[0]; pending[0] = null
         if (uri != null && data != null) scope.launch(Dispatchers.IO) {
             runCatching { AndroidContext.app.contentResolver.openOutputStream(uri)?.use { it.write(data) } }

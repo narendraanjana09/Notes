@@ -69,14 +69,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val saveFile = com.nsa.notes.data.rememberFileExporter()
-    // Backups are encrypted: a password is chosen on export and asked for on import.
-    var exportFor by remember { mutableStateOf<Long?>(null) }          // note id, 0 = every note
-    var exportBusy by remember { mutableStateOf(false) }
-    var importBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var importBusy by remember { mutableStateOf(false) }
-    val pickBackup = com.nsa.notes.data.rememberFileImporter { bytes ->
-        if (com.nsa.notes.crypto.BackupCrypto.isEncrypted(bytes)) importBytes = bytes else vm.importBackup(bytes)
-    }
+    val pickBackup = com.nsa.notes.data.rememberFileImporter { vm.importBackup(it) }
     val reminders = com.nsa.notes.data.rememberReminderController()
     val setNotif: (Boolean) -> Unit = { on ->
         if (on) reminders.enable { ok -> if (ok) vm.setNotifications(true) else { vm.setNotifications(false); vm.toast("Allow notifications in system settings to get reminders") } }
@@ -87,7 +80,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             if (s.notifications) reminders.enable { ok -> if (!ok) vm.setNotifications(false) } else reminders.disable()
         }
     }
-    val doExport: () -> Unit = { exportFor = 0L }
+    val doExport: () -> Unit = { vm.exportBackup { b -> saveFile("notes-backup-${com.nsa.notes.data.dateStamp()}.zip", b) } }
     val doImport: () -> Unit = { pickBackup() }
     var prev by remember { mutableStateOf(nav.top) }
 
@@ -152,7 +145,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                         val folder = parts.getOrNull(1)?.toLongOrNull()
                         EditorScreen(
                             id, folder, folders, { nav.pop() }, vm::loadNote, vm::saveNote,
-                            vm::trashNote, vm::duplicate, vm::markShared, { vm.toast(it) }, { nid -> exportFor = nid },
+                            vm::trashNote, vm::duplicate, vm::markShared, { vm.toast(it) }, { nid -> vm.exportBackup(nid) { b -> saveFile("note-$nid-${com.nsa.notes.data.dateStamp()}.zip", b) } },
                             { n, st, cb -> vm.addFolder(n, st, cb) },
                         )
                     }
@@ -174,22 +167,6 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         }
         if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp.coerceAtMost(ad.listWidth)))
         Toast(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = (110 + 0).dp))
-        com.nsa.notes.ui.PasswordDialog(
-            exportFor != null, "Protect your backup", "Backups are encrypted. Choose a password; you'll need it to restore this file on any device.", "Export", confirm = true, busy = exportBusy,
-            onSubmit = { pw ->
-                val target = exportFor; exportBusy = true
-                vm.exportBackup(target?.takeIf { it != 0L }, pw) { b ->
-                    exportBusy = false; exportFor = null
-                    saveFile(if (target == null || target == 0L) "notes-backup-${com.nsa.notes.data.dateStamp()}.nbk" else "note-$target-${com.nsa.notes.data.dateStamp()}.nbk", b)
-                }
-            },
-            onDismiss = { exportFor = null; exportBusy = false },
-        )
-        com.nsa.notes.ui.PasswordDialog(
-            importBytes != null, "Backup password", "This backup is encrypted. Enter the password you chose when you exported it.", "Restore", confirm = false, busy = importBusy,
-            onSubmit = { pw -> val b = importBytes; if (b != null) { importBusy = true; vm.importBackup(b, pw) { wrong -> importBusy = false; if (!wrong) importBytes = null } } },
-            onDismiss = { importBytes = null; importBusy = false },
-        )
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })
         ConfirmDialog(confirmSignOut, "Sign out of your account? Your notes stay on this device.", "Sign out", { confirmSignOut = false; vm.signOut { vm.toast("Signed out") } }, { confirmSignOut = false })
         ConfirmDialog(confirmClear, "Delete all your data and sign out? This can't be undone.", "Delete all", { confirmClear = false; vm.clearAllData { nav.reset("intro") } }, { confirmClear = false })

@@ -41,7 +41,7 @@ class LegacyMigrator(
             val old = local.readNotes()
             val folderId = repo.firstFolderId()
             val entities = old.map { it.toEntity(folderId) }
-            db.noteDao().insertAllIgnoringDuplicates(entities.map { it.sealed() })
+            db.noteDao().insertAllIgnoringDuplicates(entities)
             if (!verify(entities)) return MigrationResult.Failed("Imported notes could not be verified; old data kept.")
             prefs.setLegacyLocalMigrated(true)   // the "data migrated" key
             local.deleteAll()                    // old database + old SharedPreferences
@@ -64,7 +64,7 @@ class LegacyMigrator(
             val folderId = repo.firstFolderId()
             val entities = remote.values.mapNotNull { (it as? JsonObject)?.toLegacyNote() }.map { it.toEntity(folderId) }
             if (entities.isNotEmpty()) {
-                db.noteDao().insertAllIgnoringDuplicates(entities.map { it.sealed() })
+                db.noteDao().insertAllIgnoringDuplicates(entities)
                 if (!verify(entities)) return MigrationResult.Failed("Cloud notes could not be verified; cloud data kept.")
             }
             prefs.setLegacyCloudMigrated(true)

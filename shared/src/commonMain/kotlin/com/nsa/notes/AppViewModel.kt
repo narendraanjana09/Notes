@@ -56,7 +56,6 @@ class AppViewModel : ViewModel() {
                 is MigrationResult.Failed -> _messages.tryEmit(r.reason)
                 MigrationResult.NothingToMigrate -> {}
             }
-            runCatching { repo.encryptExisting() }   // idempotent: seals notes/pictures stored before encryption existed
             repo.purgeExpiredTrash()
             _ready.value = true
             // A returning signed-in user: import any leftover v1 cloud data once, quietly.
@@ -106,19 +105,17 @@ class AppViewModel : ViewModel() {
     fun trashNote(id: Long) = viewModelScope.launch { repo.moveToTrash(id); toast("Note moved to Recently deleted") }
     fun restoreNote(id: Long) = viewModelScope.launch { repo.restore(id); toast("Note restored") }
     fun purgeTrash() = viewModelScope.launch { repo.purgeExpiredTrash() }
-    /** Builds an encrypted, restorable backup (all notes, or just [id]) protected by [password]; hands the bytes to [onReady]. */
-    fun exportBackup(id: Long? = null, password: String, onReady: (ByteArray) -> Unit) = viewModelScope.launch {
-        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.backup.export(password, id?.let { setOf(it) }) } }
-            .onSuccess(onReady).onFailure { toast("Export failed: ${it.message}") }
+    /** Builds a backup zip (all notes, or just [id]) and hands the bytes to [onReady]. */
+    fun exportBackup(id: Long? = null, onReady: (ByteArray) -> Unit) = viewModelScope.launch {
+        runCatching { c.backup.export(id?.let { setOf(it) }) }.onSuccess(onReady).onFailure { toast("Export failed: ${it.message}") }
     }
     fun exportReadable(onReady: (ByteArray) -> Unit) = viewModelScope.launch {
         runCatching { c.backup.exportReadable() }.onSuccess(onReady).onFailure { toast("Export failed: ${it.message}") }
     }
-    fun importBackup(bytes: ByteArray, password: String? = null, onFinished: (wrongPassword: Boolean) -> Unit = {}) = viewModelScope.launch {
-        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.backup.import(bytes, password) } }.onSuccess {
+    fun importBackup(bytes: ByteArray) = viewModelScope.launch {
+        runCatching { c.backup.import(bytes) }.onSuccess {
             toast(if (it.notes == 0 && it.skipped > 0) "Everything in the backup is already here" else "Imported ${it.notes} ${if (it.notes == 1) "note" else "notes"}" + if (it.images > 0) " and ${it.images} ${if (it.images == 1) "picture" else "pictures"}" else "")
-            onFinished(false)
-        }.onFailure { if (it is com.nsa.notes.data.BackupWrongPassword) { toast("Wrong password"); onFinished(true) } else { toast("Import failed: ${it.message}"); onFinished(false) } }
+        }.onFailure { toast("Import failed: ${it.message}") }
     }
     fun deleteForever(id: Long) = viewModelScope.launch { repo.deleteForever(id) }
     fun emptyTrash() = viewModelScope.launch { repo.emptyTrash() }
