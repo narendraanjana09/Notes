@@ -329,10 +329,10 @@ fun EditorScreen(
         if (!baselineSet) { baselineSet = true; return@LaunchedEffect }
         dirty = true; saved = false; delay(350); persist()
     }
-    // "Auto saved" label: five seconds after the user stops typing; keeps showing (without replaying) if they type again.
+    // "Auto saved" label: three seconds (first time) / six seconds (after that) after the user stops typing; keeps showing (without replaying) if they type again.
     LaunchedEffect(title, bodyNow) {
         if (!dirty) return@LaunchedEffect
-        delay(5000)
+        delay(if (savedTick == 0) 3000L else 6000L)
         if (saved) savedTick++
     }
     LaunchedEffect(savedTick) {
