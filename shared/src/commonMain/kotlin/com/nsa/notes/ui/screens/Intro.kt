@@ -126,7 +126,7 @@ fun IntroScreen(onDone: () -> Unit) {
             T("Design", 13f, FontWeight.Medium, c.muted, m(credit1), letterSpacing = 0.6f, family = N.t.poppins)
             T("by", 13f, FontWeight.Medium, c.muted, m(credit2), letterSpacing = 0.6f, family = N.t.poppins)
             val shine = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { delay(800); shine.animateTo(1f, tween(1400, easing = androidx.compose.animation.core.LinearEasing)) }
+            LaunchedEffect(Unit) { delay(500); shine.animateTo(1f, tween(800, easing = androidx.compose.animation.core.LinearEasing)) }
             val p = shine.value
             val base = if (c.dark) c.peach else Color(0xFFB9560F)
             val x = -160f + 520f * p

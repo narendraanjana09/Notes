@@ -556,7 +556,7 @@ fun EditorScreen(
                                         onChange = { v -> lines.indexOf(line).let { at -> if (at >= 0) onLineChange(at, v) } }, onFocus = { focusedLine = line.id },
                                         onBackspace = { lines.indexOf(line).let { at -> at >= 0 && onBackspaceAtStart(at) } }, onToggleDone = { line.done = !line.done },
                                         onEdit = { drawing = line.id },
-                                        onOpenImage = { val names = imageNames(); viewer = names to names.indexOf(line.text).coerceAtLeast(0) },
+                                        onOpenImage = { focusManager.clearFocus(); val names = imageNames(); viewer = names to names.indexOf(line.text).coerceAtLeast(0) },
                                         onElementMenu = { focusManager.clearFocus(); elementMenu = line.id },
                                         onRemove = { pendingRemove = line.id },
                                     )

@@ -249,7 +249,7 @@ fun ImageViewer(names: List<String>, start: Int, onClose: () -> Unit, toast: (St
     val pager = rememberPagerState(start.coerceIn(0, (names.size - 1).coerceAtLeast(0))) { names.size }
     var scale by remember { mutableStateOf(1f) }
     androidx.compose.runtime.LaunchedEffect(pager.currentPage) { scale = 1f }
-    Box(Modifier.fillMaxSize().background(Color(0xF2120A05)).pressable(scaleDown = 1f) {}) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF120A05)).pressable(scaleDown = 1f) {}) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = scale <= 1.01f) { page ->
             ZoomImage(names[page], page == pager.currentPage, scale) { scale = it }
         }
