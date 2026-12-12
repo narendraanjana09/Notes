@@ -99,9 +99,9 @@ class IconSvg(val viewBox: Float, val body: String)
 object IconData {
     val all: Map<String, IconSvg> = mapOf(
         "tag1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"></path><circle cx="7.5" cy="7.5" r="1.3" fill="#2B1A10"></circle>"""),
-        "draw2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M15.5 3.5l5 5L10 19l-5.5 1 1-5.5z"></path><path d="M13 6l5 5"></path><path d="M2.5 21.5c1.8-1.6 3.2-1.6 5 0"></path>"""),
-        "marker2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M14.5 3.5l6 6-8 8-6-6z"></path><path d="M5.5 11.5L3.5 19l7.5-2"></path><path d="M13 21h8" stroke-width="2.6"></path>"""),
-        "sep2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3.5 12h17" stroke-width="2.4"></path><path d="M8 6.5h8M8 17.5h8"></path>"""),
+        "draw2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M 240 840 q -45 0 -89 -22 t -71 -58 q 26 0 53 -20.5 t 27 -59.5 q 0 -50 35 -85 t 85 -35 q 50 0 85 35 t 35 85 q 0 66 -47 113 t -113 47 Z m 0 -80 q 33 0 56.5 -23.5 T 320 680 q 0 -17 -11.5 -28.5 T 280 640 q -17 0 -28.5 11.5 T 240 680 q 0 23 -5.5 42 T 220 758 q 5 2 10 2 h 10 Z m 230 -160 L 360 490 l 358 -358 q 11 -11 27.5 -11.5 T 774 132 l 54 54 q 12 12 12 28 t -12 28 L 470 600 Z m -190 80 Z" fill="currentColor"></path>"""),
+        "marker2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M 544 560 440 456 240 656 l 104 104 200 -200 Z m -47 -161 104 104 199 -199 -104 -104 -199 199 Z m -84 -28 216 216 -229 229 q -24 24 -56 24 t -56 -24 l -2 -2 -26 26 H 60 l 126 -126 -2 -2 q -24 -24 -24 -56 t 24 -56 l 229 -229 Z m 0 0 227 -227 q 24 -24 56 -24 t 56 24 l 104 104 q 24 24 24 56 t -24 56 L 629 587 413 371 Z" fill="currentColor"></path>"""),
+        "sep2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M 160 520 v -80 h 640 v 80 H 160 Z" fill="currentColor"></path>"""),
         "kbhide" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="2.5" y="4.5" width="19" height="11" rx="2.5"></rect><path d="M6.5 8.5h.01M10 8.5h.01M14 8.5h.01M17.5 8.5h.01M8 12h8"></path><path d="M9 19.5l3 2.5 3-2.5"></path>"""),
         "dl2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path>"""),
         "exp2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path>"""),

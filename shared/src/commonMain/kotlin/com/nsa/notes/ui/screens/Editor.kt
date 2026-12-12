@@ -67,6 +67,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -326,10 +329,10 @@ fun EditorScreen(
         if (!baselineSet) { baselineSet = true; return@LaunchedEffect }
         dirty = true; saved = false; delay(350); persist()
     }
-    // "Auto saved" label: one second after the user stops typing; keeps showing (without replaying) if they type again.
+    // "Auto saved" label: five seconds after the user stops typing; keeps showing (without replaying) if they type again.
     LaunchedEffect(title, bodyNow) {
         if (!dirty) return@LaunchedEffect
-        delay(1000)
+        delay(5000)
         if (saved) savedTick++
     }
     LaunchedEffect(savedTick) {
@@ -466,14 +469,19 @@ fun EditorScreen(
     var dragId by remember { mutableLongStateOf(-1L) }
     var dragStartTop by remember { mutableStateOf(0f) }
     var dragY by remember { mutableStateOf(0f) }
+    /** Rearrange works on blocks: a run of consecutive text lines is one text box; a divider, picture or drawing is its own block. */
+    fun blockRanges(): List<IntRange> {
+        val r = mutableListOf<IntRange>(); var i = 0
+        while (i < lines.size) { var j = i; if (lines[i].kind.isText) while (j + 1 < lines.size && lines[j + 1].kind.isText) j++; r.add(i..j); i = j + 1 }
+        return r
+    }
     fun reorderStep() {
-        val i = lines.indexOfFirst { it.id == dragId }; if (i < 0) return
-        val h = heights[dragId] ?: return
+        val bs = blockRanges(); val bi = bs.indexOfFirst { r -> r.any { lines[it].id == dragId } }; if (bi < 0) return
+        val b = bs[bi]; val h = heights[lines[b.first].id] ?: return
         val center = dragStartTop + dragY + h / 2f
-        val down = lines.getOrNull(i + 1)
-        if (down != null) { val t = tops[down.id]; val dh = heights[down.id]; if (t != null && dh != null && center > t + dh / 2f) { lines.add(i + 1, lines.removeAt(i)); return } }
-        val up = lines.getOrNull(i - 1)
-        if (up != null) { val t = tops[up.id]; val uh = heights[up.id]; if (t != null && uh != null && center < t + uh / 2f) { lines.add(i - 1, lines.removeAt(i)) } }
+        fun move(to: Int) { val moved = lines.subList(b.first, b.last + 1).toList(); repeat(moved.size) { lines.removeAt(b.first) }; lines.addAll(to, moved) }
+        bs.getOrNull(bi + 1)?.let { d -> val t = tops[lines[d.first].id]; val dh = heights[lines[d.first].id]; if (t != null && dh != null && center > t + dh / 2f) { move(b.first + (d.last - d.first + 1)); return } }
+        bs.getOrNull(bi - 1)?.let { u -> val t = tops[lines[u.first].id]; val uh = heights[lines[u.first].id]; if (t != null && uh != null && center < t + uh / 2f) move(u.first) }
     }
 
     val gap = if (imeVisible) 8.dp else 24.dp + navBottom()
@@ -497,15 +505,11 @@ fun EditorScreen(
                                 enter = androidx.compose.animation.slideInVertically(tween(300, easing = com.nsa.notes.ui.SpringyOut)) { it } + androidx.compose.animation.fadeIn(tween(200)),
                                 exit = androidx.compose.animation.slideOutVertically(tween(260)) { -it } + androidx.compose.animation.fadeOut(tween(220)),
                             ) {
-                                Row(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(c.peach).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SvgIcon(Ico.Check, size = 14.dp, tint = c.accent, strokeWidth = 3f)
-                                    T("Auto saved", 13f, FontWeight.SemiBold, c.accentDark)
-                                }
+                                T("Auto saved", 13f, FontWeight.Medium, c.muted)
                             }
                         }
                         Row(Modifier.offset(10.dp)) {
                             if (folder == null) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }.semantics { contentDescription = "Choose folder" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
-                            Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); shareSheet = true }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                             Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                         }
                     }
@@ -533,7 +537,38 @@ fun EditorScreen(
                     }
                     // Body
                     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        lines.forEachIndexed { i, line ->
+                        if (rearrange) blockRanges().forEach { r ->
+                            val first = lines[r.first]
+                            androidx.compose.runtime.key(first.id) {
+                                val dragging = r.any { lines[it].id == dragId }
+                                Box(
+                                    Modifier.onGloballyPositioned { tops[first.id] = it.positionInParent().y; heights[first.id] = it.size.height.toFloat() }
+                                        .zIndex(if (dragging) 1f else 0f)
+                                        .graphicsLayer { translationY = if (dragging) dragStartTop + dragY - (tops[first.id] ?: dragStartTop) else 0f; val sc = if (dragging) 1.03f else 1f; scaleX = sc; scaleY = sc }
+                                        .pointerInput(first.id) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { dragId = first.id; dragStartTop = tops[first.id] ?: 0f; dragY = 0f },
+                                                onDrag = { ch, amount -> ch.consume(); dragY += amount.y; reorderStep() },
+                                                onDragEnd = { dragId = -1L; dragY = 0f },
+                                                onDragCancel = { dragId = -1L; dragY = 0f },
+                                            )
+                                        },
+                                ) {
+                                    if (first.kind.isText) {
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dragging) c.peach else c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f))
+                                                .border(1.dp, if (dragging) c.accent else c.outline, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                r.forEach { ix -> val ln = lines[ix]; androidx.compose.runtime.key(ln.id) { LineRow(ln, false, requester(ln.id), true, dragging, {}, {}, { false }, {}, grouped = true) } }
+                                            }
+                                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
+                                        }
+                                    } else LineRow(first, false, requester(first.id), true, dragging, {}, {}, { false }, {})
+                                }
+                            }
+                        } else lines.forEachIndexed { i, line ->
                             androidx.compose.runtime.key(line.id) {
                                 val dragging = dragId == line.id
                                 Box(
@@ -603,6 +638,7 @@ fun EditorScreen(
             menu, safeTop(36.dp) + 56.dp,
             listOf(
                 MenuItem(Ico.Pin, if (pinned) "Unpin note" else "Pin note") { pinned = !pinned; menu = false; toast(if (pinned) "Note pinned" else "Note unpinned") },
+                MenuItem(Ico.Share, "Share") { menu = false; shareSheet = true },
                 MenuItem(Ico.Rearrange, "Rearrange") { enterRearrange() },
                 MenuItem(Ico.Upload, "Export note") { menu = false; scope.launch { persist(); if (id != 0L) onExport(id) else toast("Write something first") } },
                 MenuItem(Ico.Lock, if (locked) "Unlock note" else "Lock note") { locked = !locked; menu = false; toast(if (locked) "Locked. Find it in Folders > Locked notes" else "Note unlocked") },
@@ -709,7 +745,7 @@ private fun ActionSheet(visible: Boolean, title: String, onDismiss: () -> Unit, 
 @Composable
 private fun LineRow(
     line: Line, showHint: Boolean, requester: FocusRequester, rearrange: Boolean, dragging: Boolean, onChange: (TextFieldValue) -> Unit, onFocus: () -> Unit,
-    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {},
+    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {}, grouped: Boolean = false,
 ) {
     val c = N.c
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -745,7 +781,7 @@ private fun LineRow(
         textDecoration = if (deco.isEmpty()) TextDecoration.None else TextDecoration.combine(deco),
         background = if ('h' in line.fmt.substringBefore(';')) hl else Color.Unspecified,
     )
-    val boxMod = if (rearrange) Modifier.clip(RoundedCornerShape(16.dp)).background(if (dragging) c.peach else c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f))
+    val boxMod = if (rearrange && !grouped) Modifier.clip(RoundedCornerShape(16.dp)).background(if (dragging) c.peach else c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f))
         .border(1.dp, if (dragging) c.accent else c.outline, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp) else Modifier
     Row(Modifier.fillMaxWidth().then(boxMod), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         when (line.kind) {
@@ -770,7 +806,7 @@ private fun LineRow(
                     },
             )
         }
-        if (rearrange) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
+        if (rearrange && !grouped) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
     }
 }
 
@@ -801,8 +837,9 @@ private fun Toolbar(
                 ) { SvgIcon(Ico.Close, size = 18.dp, tint = c.accent, strokeWidth = 2.6f) }
             }
         } else {
-            val itemW = ((maxWidth - 12.dp) / 9).coerceAtLeast(40.dp)
-            Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val itemW = 46.dp
+            val sc = rememberScrollState()
+            Row(Modifier.fillMaxSize().horizontalScroll(sc).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ToolIcon(Ico.TextA, 'A' in active, onText, Modifier.width(itemW), label = "Text style")
                 ToolIcon(Ico.Checklist, 'C' in active, onCheck, Modifier.width(itemW), label = "Checklist")
                 ToolIcon(Ico.ListBullets, 'L' in active, onList, Modifier.width(itemW), label = "Bullets")
@@ -813,6 +850,11 @@ private fun Toolbar(
                 ToolIcon(Ico.Undo, false, onUndo, Modifier.width(itemW), enabled = canUndo, label = "Undo")
                 ToolIcon(Ico.Redo, false, onRedo, Modifier.width(itemW), enabled = canRedo, label = "Redo")
             }
+            // Soft fades at the edges that still have icons to scroll to.
+            val fadeL by animateFloatAsState(if (sc.value > 4) 1f else 0f, tween(150), label = "fl")
+            val fadeR by animateFloatAsState(if (sc.value < sc.maxValue - 4) 1f else 0f, tween(150), label = "fr")
+            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(26.dp).graphicsLayer { alpha = fadeL }.background(Brush.horizontalGradient(listOf(c.nav, Color.Transparent))))
+            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(26.dp).graphicsLayer { alpha = fadeR }.background(Brush.horizontalGradient(listOf(Color.Transparent, c.nav))))
         }
     }
 }
