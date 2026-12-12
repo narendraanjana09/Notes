@@ -106,11 +106,14 @@ private fun GroupFade(delayMs: Int, durationMs: Int, content: @Composable () -> 
 
 /** Like fadeUp but turns opaque almost immediately, so a card never looks see-through against the card behind it. */
 @Composable
-private fun Modifier.riseIn(delayMs: Int, durationMs: Int, distance: Dp = 60.dp): Modifier {
+private fun Modifier.riseIn(delayMs: Int, durationMs: Int, distance: Dp = 60.dp, quick: Boolean = true): Modifier {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(delayMs.toLong()); p.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing)) }
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { distance.toPx() }
-    return this.graphicsLayer { alpha = (p.value * 5f).coerceAtMost(1f); translationY = (1f - p.value) * px }
+    return this.graphicsLayer {
+        alpha = if (quick) (p.value * 5f).coerceAtMost(1f) else p.value; translationY = (1f - p.value) * px
+        compositingStrategy = CompositingStrategy.ModulateAlpha // keeps the card's soft shadow from being cut to a rectangle
+    }
 }
 
 class BoxScopeStage(val box: androidx.compose.foundation.layout.BoxScope, val width: Dp, val height: Dp)
@@ -232,7 +235,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             var typed by remember { mutableIntStateOf(0) }
             LaunchedEffect(Unit) { delay(1400); repeat(4) { typed = it + 1; delay(175) } }
             Row(
-                Modifier.offset(36.dp, 98.dp + dy).width(width - 72.dp).height(56.dp).fadeUp(200, 800, 60.dp)
+                Modifier.offset(36.dp, 98.dp + dy).width(width - 72.dp).height(56.dp).riseIn(200, 800, quick = false)
                     .shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = Color(0x593C1400), spotColor = Color(0x593C1400))
                     .background(Cream, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -391,7 +394,7 @@ private fun LineBar2(fraction: Float, delayMs: Int, color: Color) {
 fun TiltedCard(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, angle: Float, color: Color, radius: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, progress: () -> Float = { 1f }) {
     val pad = 80.dp
     Box(
-        modifier.offset(x - pad, y - pad).size(w + pad * 2, h + pad * 2).drawBehind {
+        Modifier.offset(x - pad, y - pad).size(w + pad * 2, h + pad * 2).then(modifier).drawBehind {
             val p = pad.toPx()
             rotate(angle * progress(), pivot = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)) {
                 drawRoundRect(color, androidx.compose.ui.geometry.Offset(p, p), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx()), androidx.compose.ui.geometry.CornerRadius(radius.toPx()))
