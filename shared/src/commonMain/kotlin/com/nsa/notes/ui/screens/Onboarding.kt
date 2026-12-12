@@ -116,6 +116,23 @@ private fun Modifier.riseIn(delayMs: Int, durationMs: Int, distance: Dp = 60.dp,
     }
 }
 
+/**
+ * Soft drop shadow drawn as stacked rounded rects. Unlike Modifier.shadow it follows the card's rounded
+ * shape exactly and fades cleanly with the card, so no rectangular box can show while a card animates in.
+ */
+private fun Modifier.glow(radius: Dp, spread: Dp): Modifier = drawBehind {
+    val steps = 10
+    for (i in steps downTo 1) {
+        val grow = spread.toPx() * i / steps
+        drawRoundRect(
+            Color(0xFF3C1400).copy(alpha = 0.045f * (1f - i / (steps + 1f))),
+            topLeft = Offset(-grow, -grow * 0.55f + spread.toPx() * 0.35f),
+            size = androidx.compose.ui.geometry.Size(size.width + grow * 2, size.height + grow * 1.5f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx() + grow),
+        )
+    }
+}
+
 class BoxScopeStage(val box: androidx.compose.foundation.layout.BoxScope, val width: Dp, val height: Dp)
 
 @Composable
@@ -185,7 +202,7 @@ private fun FloatingNoteCard(modifier: Modifier) {
             translationY = (1f - p) * 60.dp.toPx() + (-8.dp.toPx() * t)
             rotationZ = -8f + 4f * p + (-1.5f * t)
         }.size(262.dp, 340.dp)
-            .shadow(40.dp, RoundedCornerShape(30.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
+            .glow(30.dp, 40.dp)
             .background(Cream, RoundedCornerShape(30.dp)).padding(24.dp),
     ) {
         Column {
@@ -236,7 +253,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             LaunchedEffect(Unit) { delay(1400); repeat(4) { typed = it + 1; delay(175) } }
             Row(
                 Modifier.offset(36.dp, 98.dp + dy).width(width - 72.dp).height(56.dp).riseIn(200, 800, quick = false)
-                    .shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = Color(0x593C1400), spotColor = Color(0x593C1400))
+                    .glow(28.dp, 24.dp)
                     .background(Cream, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -249,7 +266,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             LaunchedEffect(Unit) { delay(1900); selected.animateTo(1f, tween(400)) }
             Column(
                 Modifier.offset(36.dp, 182.dp + dy).width(width - 72.dp).riseIn(400, 900)
-                    .shadow(40.dp, RoundedCornerShape(30.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
+                    .glow(30.dp, 40.dp)
                     .background(Cream, RoundedCornerShape(30.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -267,7 +284,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
             val bobT by bob.animateFloat(0f, 1f, infiniteRepeatable(tween(3000, delayMillis = 3000, easing = FastOutSlowInEasing), RepeatMode.Reverse), "bob")
             Column(
                 Modifier.offset(36.dp, 362.dp + dy).width(width - 72.dp).riseIn(2100, 900).graphicsLayer { translationY = -7.dp.toPx() * bobT }
-                    .shadow(30.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x663C1400), spotColor = Color(0x663C1400))
+                    .glow(22.dp, 30.dp)
                     .background(Cream, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 16.dp),
             ) {
                 Row {
