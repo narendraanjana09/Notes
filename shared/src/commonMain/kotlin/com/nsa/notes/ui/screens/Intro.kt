@@ -123,7 +123,7 @@ fun IntroScreen(onDone: () -> Unit) {
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             val m = { a: Animatable<Float, *> -> Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 16f } }
-            T("Design", 13f, FontWeight.Medium, c.muted, m(credit1), letterSpacing = 0.6f, family = N.t.poppins)
+            T("Designed", 13f, FontWeight.Medium, c.muted, m(credit1), letterSpacing = 0.6f, family = N.t.poppins)
             T("by", 13f, FontWeight.Medium, c.muted, m(credit2), letterSpacing = 0.6f, family = N.t.poppins)
             val shine = remember { Animatable(0f) }
             LaunchedEffect(Unit) { delay(500); shine.animateTo(1f, tween(800, easing = androidx.compose.animation.core.LinearEasing)) }
