@@ -105,6 +105,16 @@ val Out5 = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 /** Entrance micro-animations (fadeUp / pop) play only on the very first run; later launches show screens instantly. */
 val LocalEntrance = androidx.compose.runtime.compositionLocalOf { true }
 
+/**
+ * Process-wide "already played" flags for screen entrance animations. Lives in a top-level object, so it survives
+ * recomposition / configuration changes and resets only when the app process is closed and reopened.
+ */
+object EntrancePlayed {
+    private val played = mutableMapOf<String, Boolean>()
+    /** True the first time [key] is claimed in this app session (play the animation); false afterwards (show directly). */
+    fun claim(key: String): Boolean { if (played[key] == true) return false; played[key] = true; return true }
+}
+
 /** The design's `fade` keyframes: rises 14px while fading in, staggered by [delayMs]. */
 @Composable
 fun Modifier.fadeUp(delayMs: Int = 0, durationMs: Int = 600, distance: Dp = 14.dp): Modifier {

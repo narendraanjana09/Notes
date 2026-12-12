@@ -60,7 +60,6 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val start = "intro"
     val nav = rememberNav(start)
     // Entrance micro-animations play once per screen per app session; closing and reopening the app replays them.
-    val playedRoutes = remember { mutableSetOf<String>() }
     val notes by vm.notes.collectAsState()
     val trash by vm.trash.collectAsState()
     val folders by vm.folders.collectAsState()
@@ -117,8 +116,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             val type = N.t
             val bump = route == "splash" || route == "onboarding" || route == "welcome" || route == "home" || route == "folders"
             androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalType provides (if (bump) com.nsa.notes.ui.NotesType(type.jakartaMid, type.poppins, type.jakartaMid) else type)) {
-            val playHere = remember(route) { route !in playedRoutes }
-            LaunchedEffect(route) { delay(4500); playedRoutes += route }
+            val playHere = remember(route) { com.nsa.notes.ui.EntrancePlayed.claim(route.substringBefore('/')) }
             androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalEntrance provides playHere) {
             val fullBleed = route == "intro" || route == "splash" || route == "onboarding" || route == "welcome"
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
