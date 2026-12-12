@@ -95,22 +95,26 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         val ad = com.nsa.notes.ui.Adaptive.of(maxWidth.value)
         androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad) {
         AnimatedContent(
-            targetState = top, label = "nav",
+            targetState = top, label = "nav", modifier = Modifier.fillMaxSize().background(N.c.bg),
             transitionSpec = {
                 val from = initialState; val to = targetState
                 val ease = com.nsa.notes.ui.Out5
-                val d = tween<androidx.compose.ui.unit.IntOffset>(460, easing = ease)
+                val slide = tween<androidx.compose.ui.unit.IntOffset>(420, easing = ease)
+                val forward = depth(to) > depth(from) || to == "welcome" || to == "onboarding" || from == "splash"
                 when {
-                    from == "intro" -> fadeIn(tween(420)) + scaleIn(tween(520, easing = ease), 1.04f) togetherWith fadeOut(tween(200))
+                    from == "intro" -> (fadeIn(tween(420)) + scaleIn(tween(520, easing = ease), 1.04f) togetherWith fadeOut(tween(200))).apply { targetContentZIndex = 1f }
+                    // Tabs: the old page fades out quickly, the new one fades in with a short slide, so the two never blend into each other.
                     from in Tabs && to in Tabs -> {
                         val dir = if (tabIndex(to) > tabIndex(from)) 1 else -1
-                        (slideInHorizontally(tween(420, easing = ease)) { it / 10 * dir } + fadeIn(tween(300, 60))) togetherWith (slideOutHorizontally(tween(320, easing = ease)) { -it / 14 * dir } + fadeOut(tween(160)))
+                        (slideInHorizontally(tween(380, easing = ease)) { it / 12 * dir } + fadeIn(tween(240, 50))) togetherWith (slideOutHorizontally(tween(260, easing = ease)) { -it / 16 * dir } + fadeOut(tween(90)))
                     }
-                    to.startsWith("editor/") -> (slideInVertically(tween(480, easing = ease)) { it / 14 } + fadeIn(tween(320)) + scaleIn(tween(480, easing = ease), 0.96f)) togetherWith (fadeOut(tween(240)) + scaleOut(tween(480, easing = ease), 0.97f))
-                    from.startsWith("editor/") -> (fadeIn(tween(340)) + scaleIn(tween(480, easing = ease), 0.97f)) togetherWith (slideOutVertically(tween(360, easing = ease)) { it / 14 } + fadeOut(tween(260)) + scaleOut(tween(360, easing = ease), 0.96f))
-                    depth(to) > depth(from) || to == "welcome" || to == "onboarding" || from == "splash" -> (slideInHorizontally(d) { it / 3 } + fadeIn(tween(340))) togetherWith (slideOutHorizontally(d) { -it / 7 } + fadeOut(tween(260)))
-                    else -> (slideInHorizontally(d) { -it / 7 } + fadeIn(tween(340))) togetherWith (slideOutHorizontally(d) { it / 3 } + fadeOut(tween(260)))
-                }.using(null)
+                    // Editor rises over the list; closing sinks it back down and reveals the list that is already underneath.
+                    to.startsWith("editor/") -> (slideInVertically(tween(440, easing = ease)) { it / 10 } + fadeIn(tween(260))) togetherWith (fadeOut(tween(240, 120)) + scaleOut(tween(440, easing = ease), 0.97f))
+                    from.startsWith("editor/") -> (fadeIn(tween(1)) + scaleIn(tween(380, easing = ease), 0.97f)) togetherWith (slideOutVertically(tween(340, easing = ease)) { it / 10 } + fadeOut(tween(260)))
+                    // Forward: new page slides in from the right over a page that drifts left; back: the page on top slides away to the right.
+                    forward -> (slideInHorizontally(slide) { it } togetherWith (slideOutHorizontally(slide) { -it / 4 } + fadeOut(tween(300, 60)))).apply { targetContentZIndex = 1f }
+                    else -> ((slideInHorizontally(slide) { -it / 4 } + fadeIn(tween(1))) togetherWith slideOutHorizontally(slide) { it }).apply { targetContentZIndex = -1f }
+                }.using(null).also { if (to.startsWith("editor/")) it.targetContentZIndex = 1f else if (from.startsWith("editor/")) it.targetContentZIndex = -1f }
             },
         ) { route ->
             val type = N.t
