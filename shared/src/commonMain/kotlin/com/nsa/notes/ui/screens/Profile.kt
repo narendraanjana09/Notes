@@ -52,6 +52,7 @@ import com.nsa.notes.ui.SpringyOut
 import com.nsa.notes.ui.SvgIcon
 import com.nsa.notes.ui.T
 import com.nsa.notes.ui.fadeUp
+import com.nsa.notes.ui.enterIn
 import com.nsa.notes.ui.navBottom
 import com.nsa.notes.ui.pop
 import com.nsa.notes.ui.pressable
@@ -144,26 +145,26 @@ fun ProfileScreen(
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = safeTop(36.dp), bottom = 130.dp + navBottom())) {
-                Column(Modifier.fadeUp(50)) {
+                Column(Modifier.enterIn(0)) {
                     T("Your Account", 15f, FontWeight.Normal, c.ink2, lineHeight = 1.33f)
                     Display("Profile", 38f, c.ink, lineHeight = 1.1f)
                 }
-                Row(Modifier.padding(top = 20.dp).fadeUp(150), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Row(Modifier.padding(top = 20.dp).enterIn(80), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Avatar(name.take(1).uppercase(), 80.dp, 32f, 4.dp)
                     Column(Modifier.weight(1f)) {
                         T(name, 16f, FontWeight.Medium, c.ink, family = N.t.poppins, letterSpacing = -0.5f, lineHeight = 1.2f, maxLines = 1)
                         T(if (settings.signedIn) settings.userEmail else "Not signed in", 14f, FontWeight.Normal, c.ink2, Modifier.padding(top = 4.dp), maxLines = 1)
                     }
                 }
-                Column(Modifier.padding(top = 20.dp)) {
+                Column(Modifier.padding(top = 20.dp).enterIn(160)) {
                     SectionTitle("Account")
-                    Card(250) {
+                    Card(0) {
                         if (settings.signedIn) SettingRow(Ico.User, "Edit profile", onEditProfile) else SettingRow(Ico.User, "Sign in or create account", onSignIn)
                     }
                 }
-                Column(Modifier.padding(top = 20.dp)) {
+                Column(Modifier.padding(top = 20.dp).enterIn(240)) {
                     SectionTitle("App Preferences")
-                    Card(300) {
+                    Card(0) {
                         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
                             Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { IconBubble(Ico.Moon); T("Appearance", 16f, FontWeight.Normal, c.ink) }
                             Segmented(listOf("Light", "Dark", "System"), settings.themeMode.ordinal) { onTheme(ThemeMode.entries[it]) }
@@ -174,9 +175,9 @@ fun ProfileScreen(
                         SettingRow(Ico.GridView, "Notes settings", onSettings)
                     }
                 }
-                Column(Modifier.padding(top = 20.dp)) {
+                Column(Modifier.padding(top = 20.dp).enterIn(320)) {
                     SectionTitle("Data")
-                    Card(400) {
+                    Card(0) {
                         SettingRow(Ico.Sync, "Auto Sync", subtitle = "Sync your notes across devices", height = 64.dp, trailing = { Switch(settings.autoSync, onAutoSync) })
                         RowDivider()
                         SettingRow(Ico.Upload, "Import & export data", onData)
@@ -184,9 +185,9 @@ fun ProfileScreen(
                         SettingRow(Ico.Trash, "Clear Data", onClearData)
                     }
                 }
-                Column(Modifier.padding(top = 20.dp)) {
+                Column(Modifier.padding(top = 20.dp).enterIn(400)) {
                     SectionTitle("About")
-                    Card(500) {
+                    Card(0) {
                         SettingRow(Ico.Info, "About App", onAbout); RowDivider()
                         SettingRow(Ico.Headset, "Help & Support", onHelp); RowDivider()
                         SettingRow(Ico.Star, "Rate Notes App", onRate); RowDivider()
@@ -194,7 +195,7 @@ fun ProfileScreen(
                     }
                 }
                 Row(
-                    Modifier.padding(top = 20.dp).fadeUp(600).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(c.peach).pressable(onClick = if (settings.signedIn) onSignOut else onSignIn),
+                    Modifier.padding(top = 20.dp).enterIn(480).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(c.peach).pressable(onClick = if (settings.signedIn) onSignOut else onSignIn),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SvgIcon(Ico.SignOut, size = 22.dp, tint = c.accent, strokeWidth = 2f)

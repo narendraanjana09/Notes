@@ -125,6 +125,20 @@ fun Modifier.fadeUp(delayMs: Int = 0, durationMs: Int = 600, distance: Dp = 14.d
     return this.graphicsLayer { alpha = progress.value; translationY = (1f - progress.value) * px }
 }
 
+/** Richer entrance for whole sections: fades in, rises 28dp and settles from 94% scale, staggered by [delayMs]. */
+@Composable
+fun Modifier.enterIn(delayMs: Int = 0, durationMs: Int = 720): Modifier {
+    val play = LocalEntrance.current
+    val progress = remember { Animatable(if (play) 0f else 1f) }
+    LaunchedEffect(Unit) { if (!play) return@LaunchedEffect; delay(delayMs.toLong()); progress.animateTo(1f, tween(durationMs, easing = SpringyOut)) }
+    val px = with(LocalDensity.current) { 28.dp.toPx() }
+    return this.graphicsLayer {
+        val p = progress.value
+        alpha = (p * 1.6f).coerceIn(0f, 1f); translationY = (1f - p) * px
+        val sc = 0.94f + 0.06f * p; scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+    }
+}
+
 /** The design's `pop` keyframes (0 → 1.12 → 1) used by FABs and badges. */
 @Composable
 fun Modifier.pop(delayMs: Int = 800, durationMs: Int = 600, overshoot: Float = 1.12f): Modifier {
