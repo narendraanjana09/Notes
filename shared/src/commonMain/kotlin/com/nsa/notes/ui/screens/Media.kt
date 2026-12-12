@@ -220,11 +220,11 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
             Row(Modifier.padding(top = 14.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 (PenColors + custom).forEach { col ->
                     val sel = col == color
+                    // Selected: a 2dp accent ring, a 1dp gap, then the colour, so it stays visible even when the colour equals the ring's.
                     Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(if (col == InkRaw) c.ink else Color(col.toInt()))
-                            .border(if (sel) 3.dp else 0.dp, c.accent.copy(alpha = if (sel) 1f else 0f), CircleShape).padding(if (sel) 3.dp else 0.dp)
+                        Modifier.size(38.dp).border(if (sel) 2.dp else 0.dp, c.accent.copy(alpha = if (sel) 1f else 0f), CircleShape).padding(if (sel) 3.dp else 0.dp)
                             .pressable(scaleDown = 0.85f) { color = col },
-                    )
+                    ) { Box(Modifier.fillMaxSize().clip(CircleShape).background(if (col == InkRaw) c.ink else Color(col.toInt()))) }
                 }
                 Box(
                     Modifier.size(38.dp).clip(CircleShape).background(Brush.sweepGradient(List(7) { Color.hsv(it * 60f, 1f, 1f) }))
