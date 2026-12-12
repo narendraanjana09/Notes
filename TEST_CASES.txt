@@ -1,0 +1,204 @@
+NOTES APP - REGRESSION TEST CASES
+=================================
+Run this on EVERY release candidate, on: Android emulator (small phone, large phone, foldable, landscape) and iOS simulator
+(small iPhone SE, standard iPhone, Pro Max, iPad if supported), plus at least one real iPhone and one real Android phone.
+Do it twice: once as a GUEST (signed out) and once SIGNED IN (Google, then Apple). Re-run the whole list after every change to
+sign-in, sync, storage or the editor. Go feature by feature, and for animations watch FRAME BY FRAME (screen-record and scrub):
+no jumps, flicker, double-draw, clipped text, wrong colours, or elements popping in late.
+
+Legend:  [ ] = not run   [P] = pass   [F] = fail (write the bug id next to it)
+Automated checks (run first):  ./gradlew :shared:iosSimulatorArm64Test    (crypto RFC test vectors, must be 9/9 green)
+
+--------------------------------------------------------------------------------------------------
+0. PRE-FLIGHT
+--------------------------------------------------------------------------------------------------
+[ ] 0.1  Fresh install (uninstall first). App launches, no crash, no blank frame before the splash.
+[ ] 0.2  Update install over an older build that has plain-text notes: every note, folder and picture is still there and readable
+         (migration encrypts in place). Check the DB file afterwards contains no readable note text (see section 14).
+[ ] 0.3  Cold start x5, warm start x5, start with airplane mode on, start with low storage.
+[ ] 0.4  Rotate / fold / unfold while on each screen: no state loss, no stretched layout.
+[ ] 0.5  Light, dark and system theme on every screen below. Large system font size and bold text on.
+
+--------------------------------------------------------------------------------------------------
+1. INTRO + SPLASH + ONBOARDING (frame by frame vs the design)
+--------------------------------------------------------------------------------------------------
+[ ] 1.1  Intro: logo scales in, "Notes" word rises, "Designed by Nikita Aanjna" appears word by word; shimmer runs once, fast, left to right.
+[ ] 1.2  Intro hands off to Splash (first run) or Home (onboarding done) with no flash.
+[ ] 1.3  Splash buttons work; Skip goes to Welcome, Next goes to Onboarding.
+[ ] 1.4  Onboarding pages swipe + button, dots track the page, last page leads to Welcome.
+[ ] 1.5  Entrance animations play ONCE per app launch per screen: leave a screen and come back, nothing re-animates. Kill the app, reopen: they play again.
+[ ] 1.6  Back button/gesture from Welcome and Onboarding behaves (no exit loop, no blank).
+
+--------------------------------------------------------------------------------------------------
+2. SIGN IN (needs real accounts / production config)
+--------------------------------------------------------------------------------------------------
+[ ] 2.1  Google sign-in: account picker opens, success lands on Home, name/email shown in Profile.
+[ ] 2.2  Google: cancel the picker -> clear message, stays on Welcome, can retry.
+[ ] 2.3  Apple sign-in (iOS): sheet opens, success lands on Home. Hide-my-email accounts work. Cancel is handled.
+[ ] 2.4  Sign in with no network -> clear error, no crash, no endless spinner.
+[ ] 2.5  Sign out -> Profile shows Guest; notes stay on the device; Auto Sync turns off.
+[ ] 2.6  Sign in again as the SAME account -> notes come back from cloud, nothing duplicated.
+[ ] 2.7  Sign in as a DIFFERENT account on the same device -> the other account's data is not shown/merged unexpectedly (decide + document behaviour).
+[ ] 2.8  Token expiry: leave signed in for >1h (or revoke token) -> next sync refreshes quietly or asks to sign in; no data loss.
+[ ] 2.9  Delete account / Clear Data flow works and returns to onboarding.
+
+--------------------------------------------------------------------------------------------------
+3. HOME
+--------------------------------------------------------------------------------------------------
+[ ] 3.1  Empty state (no notes) matches design, "+" creates a note.
+[ ] 3.2  Note cards: title, preview, date, folder chip, pin icon, colour tint all correct; previews toggle in settings.
+[ ] 3.3  Grid <-> list view toggle; sort modes (updated, created, title); pinned notes stay on top.
+[ ] 3.4  Search: matches title AND body text (this works on decrypted text), clears, empty result state.
+[ ] 3.5  Long-press / swipe actions (pin, delete) and their toasts.
+[ ] 3.6  Scroll performance with 200+ notes (no jank, no decrypt stalls).
+[ ] 3.7  Bottom nav: shadow visible and strong enough, pill slides between tabs, no jump when keyboard opens/closes.
+
+--------------------------------------------------------------------------------------------------
+4. FOLDERS
+--------------------------------------------------------------------------------------------------
+[ ] 4.1  Default folders exist on a fresh install. Counts are right.
+[ ] 4.2  New folder (name + colour). Duplicate-name handling. Very long name. Emoji name.
+[ ] 4.3  Open a folder: only its notes. Rename. Delete folder (notes stay, become unfiled). Remove-folder is red.
+[ ] 4.4  In the editor folders menu: choose folder, "New folder" option, tag icon disappears once a folder is selected.
+[ ] 4.5  Recently deleted: restore, delete forever, empty trash, 30-day purge.
+[ ] 4.6  Shared notes list.
+
+--------------------------------------------------------------------------------------------------
+5. EDITOR - TEXT
+--------------------------------------------------------------------------------------------------
+[ ] 5.1  New note: title field focused, keyboard opens, typing works on both platforms.
+[ ] 5.2  Enter creates a new line; Backspace on an empty line removes it and moves the cursor to the end of the previous line (iOS too).
+[ ] 5.3  Backspace at the start of a checklist / bullet / heading turns it into a normal line, then merges up. Divider and image are removed correctly.
+[ ] 5.4  Toolbar: fixed-size icons scroll horizontally, soft fade on the edge that has more; the last icon is reachable.
+[ ] 5.5  Long-press every toolbar icon -> a toast explains it (Text style, Checklist, Bullets, Images, Draw, Divider, Note colour, Undo, Redo; B/I/U/S/Highlight/Normal).
+[ ] 5.6  Text-style row: Normal, B, I, U, S, Highlight, close. Formatting applies to the SELECTION only; with no selection it applies sensibly (documented).
+[ ] 5.7  Highlight icon is the Material ink-highlighter; Draw is the Material brush; Divider has rounded ends.
+[ ] 5.8  Checklist: tick/untick animation, strike-through text, Enter keeps checklist, empty Enter exits.
+[ ] 5.9  Bullets behave like checklist. Headings render.
+[ ] 5.10 Undo / Redo: text, formatting, checklist toggles, insert/delete image, drawing. Cursor lands where the change was. KEYBOARD STAYS OPEN (no close/reopen flicker).
+[ ] 5.11 Keyboard hide: tapping outside text hides it; toolbar slides down with NO jump/overshoot (iOS + Android). Toolbar gap right on notched, gesture-nav and 3-button devices.
+[ ] 5.12 Hide-keyboard FAB appears only with keyboard.
+[ ] 5.13 Very long note (10k+ words), paste large text, emoji, RTL text, Hindi/IME composition (iOS Hindi keyboard).
+
+--------------------------------------------------------------------------------------------------
+6. EDITOR - ELEMENTS
+--------------------------------------------------------------------------------------------------
+[ ] 6.1  Divider: tap = menu, long-press = enters rearrange mode. Delete from menu.
+[ ] 6.2  Images: pick 1, pick 10 at once. Layout, rounded corners, delete (with confirmation) and the "Delete this image?" text.
+[ ] 6.3  Tap an image -> full-screen viewer: pinch zoom, double-tap zoom, swipe between images, counter, close. Keyboard does not overlap it.
+[ ] 6.4  Viewer download button saves to Photos/Gallery (permission prompt on first use). The saved image is a normal viewable JPEG.
+[ ] 6.5  Drawing: open canvas, pen widths, default colours, custom colour picker, undo/redo inside canvas, enlarge toggle, clear, Done saves, Cancel discards.
+[ ] 6.6  Re-open a drawing -> edits keep existing strokes; a big drawing makes the block taller.
+[ ] 6.7  Note colour from the toolbar: every colour; persists; shows on Home.
+[ ] 6.8  Pin, Lock, Duplicate, Delete, Export, Share (menu): each works and shows the right toast/dialog.
+[ ] 6.9  Share as text and Share as image(s) -> system share sheet shows correct content.
+[ ] 6.10 "Auto saved" label: plain text, first appears ~3 s after you stop typing, then ~6 s after later edits; fades out after ~2 s.
+[ ] 6.11 Closing the editor: transition is smooth, note saved, empty new note is discarded, no flash of Home content.
+
+--------------------------------------------------------------------------------------------------
+7. REARRANGE
+--------------------------------------------------------------------------------------------------
+[ ] 7.1  Enter via menu and via long-press on a divider. Blocks wobble slightly (micro jiggle), top bar shows only the save tick, bottom bar shows undo/redo + hint.
+[ ] 7.2  Consecutive text lines are ONE block (one bordered box) and move together. A text box after an image/drawing/divider is a separate block.
+[ ] 7.3  Images and drawings show as compact tiles (not full size) so long notes are easy to reorder.
+[ ] 7.4  Long-press + drag any block over others: neighbours swap at the midpoint, dragged block scales slightly, no jump on drop.
+[ ] 7.5  Drag near the top/bottom of a long note (auto-scroll behaviour).
+[ ] 7.6  Undo / redo in rearrange mode. Save tick exits and shows "Arrangement saved". Back gesture also exits safely.
+[ ] 7.7  Result persists after closing and re-opening the note.
+
+--------------------------------------------------------------------------------------------------
+8. PROFILE + SETTINGS
+--------------------------------------------------------------------------------------------------
+[ ] 8.1  Profile entrance: sections rise + scale in with a stagger, once per launch.
+[ ] 8.2  Edit profile (name), avatar letter updates. Theme Light/Dark/System switches live.
+[ ] 8.3  Notifications toggle: permission prompt, denial path shows the explanatory toast and turns the switch off.
+[ ] 8.4  Notes settings, About, Help & Support, Rate, Share app: each opens the right thing.
+[ ] 8.5  Auto Sync toggle (signed out -> prompts sign in; signed in -> syncs).
+
+--------------------------------------------------------------------------------------------------
+9. SYNC (signed in; two devices)
+--------------------------------------------------------------------------------------------------
+[ ] 9.1  Create on device A -> appears on B (title, body, formatting, colour, folder, pin, lock, drawings). Images stay on the origin device (placeholder on B).
+[ ] 9.2  Edit on B -> updates on A; newer updatedAt wins. Edit the same note on both offline -> last write wins, nothing corrupted.
+[ ] 9.3  Delete forever on A -> gone on B (tombstone), does not come back.
+[ ] 9.4  Trash/restore syncs. Folder created on one device appears on the other (matched by name, case-insensitive).
+[ ] 9.5  Idle sync writes NOTHING to the server (check the Firebase console write count / request log): unchanged notes keep their ciphertext.
+[ ] 9.6  Offline edits sync when the network returns. Airplane-mode toggling mid-sync does not duplicate notes.
+[ ] 9.7  FIREBASE CONSOLE CHECK: under NotesApp/v2/<uid> every note has only createdAt, updatedAt and an "e" value starting with "c1:". No title/body/folder name is readable. Folder keys look like "f<hex>", not names.
+[ ] 9.8  A document from the legacy (plain) format is read once and replaced by an encrypted one on the next push.
+[ ] 9.9  Another account's key can't read this account's documents (unit-tested; also verify manually with two accounts).
+[ ] 9.10 Firebase rules: a signed-in user can read/write only their own uid path; unauthenticated access is denied.
+
+--------------------------------------------------------------------------------------------------
+10. ENCRYPTION AT REST (local)
+--------------------------------------------------------------------------------------------------
+[ ] 10.1 Android: pull the DB (adb run-as ... cat databases/notes_v2.db) -> title/body/colour/folder name values all start with "e1:". `strings` on db + wal shows no note text.
+[ ] 10.2 iOS simulator: same check on Documents/notes_v2.db (+ -wal). After upgrade from plain data there is no leftover plain text (the app VACUUMs once).
+[ ] 10.3 Picture files in images/ start with the bytes "NENC1" and do not open as JPEG when copied out. In the app they display, share, and save to Photos normally.
+[ ] 10.4 Edit a note 20 times -> each save re-encrypts (ciphertext changes), no plain copy appears anywhere (cache, temp, logs).
+[ ] 10.5 Android share-image leaves a plain copy in cache/shared/ only briefly: confirm it is cleared (follow-up if not).
+[ ] 10.6 Key loss behaviour: clear the app's Keychain/Keystore entry (or restore to a new device without keys) -> notes show "Can't be decrypted on this device", app does not crash; signing in + sync restores them from the cloud.
+[ ] 10.7 iOS: back up/restore to a new device (encrypted backup) -> keychain item migrates (kSecAttrAccessibleAfterFirstUnlock) and notes open.
+[ ] 10.8 Android: auto-backup is off (allowBackup=false) so a restored phone never has data without keys.
+
+--------------------------------------------------------------------------------------------------
+11. EXPORT / IMPORT
+--------------------------------------------------------------------------------------------------
+[ ] 11.1 Export backup (all): asks for a password twice (min 6 chars, mismatch error, show/hide), shows "Working..." while deriving the key, then the system save/share sheet. File is .nbk and unreadable in a text editor / unzip.
+[ ] 11.2 Export a single note from the editor menu: same password flow.
+[ ] 11.3 Import the .nbk on the SAME device with the right password -> notes restored, summary toast correct. Existing notes are not duplicated (matched by createdAt; newer wins).
+[ ] 11.4 Import on a DIFFERENT device / after reinstall / on the other platform (Android <-> iOS) -> works.
+[ ] 11.5 Wrong password -> "Wrong password" toast, dialog stays open, can retry. Cancel works.
+[ ] 11.6 Truncated / tampered file -> clear failure, nothing imported, no crash.
+[ ] 11.7 An old plain .zip backup from a previous version still imports (no password asked).
+[ ] 11.8 Images and drawings come back after import; settings (theme/view/sort) restored for full backups.
+[ ] 11.9 "Download all my data" is NOT encrypted: a readable zip with data.json, per-note .txt files and images; README says it can't be restored.
+[ ] 11.10 Large backup (500 notes + 100 images) exports/imports without freezing the UI.
+
+--------------------------------------------------------------------------------------------------
+12. ANIMATIONS / MICRO-INTERACTIONS (frame by frame)
+--------------------------------------------------------------------------------------------------
+[ ] 12.1 Every button press-scale feels the same; no ripple artefacts.
+[ ] 12.2 Dialogs/menus/sheets: scrim fade, card scale-in, exit; no flicker on repeated open/close.
+[ ] 12.3 Screen transitions (Home <-> Editor, tabs, Profile pages): no double animation, no white flash.
+[ ] 12.4 Toolbar enter/exit, keyboard show/hide, text-style row swap.
+[ ] 12.5 Rearrange wobble is subtle (about half a degree) and stops while dragging.
+[ ] 12.6 Splash/Intro shimmer timing.
+
+--------------------------------------------------------------------------------------------------
+13. DEVICES + ACCESSIBILITY
+--------------------------------------------------------------------------------------------------
+[ ] 13.1 Smallest phone (iPhone SE / 360dp Android): nothing clipped, toolbar scrolls, dialogs fit with keyboard up.
+[ ] 13.2 Largest phone, tablet, foldable (folded/unfolded), landscape, split-screen/multi-window.
+[ ] 13.3 TalkBack / VoiceOver: toolbar buttons announce their names; dialogs focus correctly.
+[ ] 13.4 Dynamic type / font scale 200%.
+[ ] 13.5 Dark mode contrast on all screens; status/nav bar icon colours.
+[ ] 13.6 Interrupts: incoming call, app switch, backgrounding mid-edit and mid-export, low memory kill -> note is not lost (autosave).
+
+--------------------------------------------------------------------------------------------------
+14. HOW TO INSPECT STORAGE (reference)
+--------------------------------------------------------------------------------------------------
+Android DB:      adb shell "run-as com.nsa.notes cat databases/notes_v2.db" > a.db ; sqlite3 a.db "select title, substr(body,1,40) from notes"
+                 (also `strings` on the db and the -wal file)
+iOS simulator:   C=$(xcrun simctl get_app_container <UDID> com.nsa.notes.ios data)/Documents
+                 sqlite3 $C/notes_v2.db "select title from notes" ; strings $C/notes_v2.db* | grep <a word you typed>   -> must print nothing
+Pictures:        head -c 5 $C/images/<file> | xxd     -> 4e45 4e43 31 ("NENC1")
+Firebase:        Realtime Database console -> NotesApp/v2/<uid>
+
+--------------------------------------------------------------------------------------------------
+15. PRODUCTION DEPLOY GATE
+--------------------------------------------------------------------------------------------------
+[ ] 15.1 Sections 1-13 pass on Android + iOS with the PRODUCTION Firebase project, release build (minified), release signing.
+[ ] 15.2 Google sign-in works with the release keystore SHA-1/SHA-256 registered in Firebase. Apple Sign-In capability + Services ID configured.
+[ ] 15.3 Firebase Realtime Database rules deployed and tested; App Check considered.
+[ ] 15.4 Crash-free launch x20 on each platform. Upgrade from the previous store version keeps all data.
+[ ] 15.5 Known limitations reviewed and accepted (see ENCRYPTION NOTES below).
+
+ENCRYPTION NOTES (what is and is not protected)
+- Protected: note title, body (text, formatting, drawings, image names), colour, folder names/styles - on the device (key in Android Keystore /
+  iOS Keychain), in Firebase (account-derived key, tamper-evident), and in restorable backups (password-derived key). Pictures are encrypted on disk.
+- Not encrypted (needed for sorting/sync): ids, pinned/locked/deleted flags, timestamps, which folder a note is in (locally), note count.
+- Cloud key is derived from the user id + an app constant, so it protects against database leaks and console browsing, not against someone who
+  has both the database and the app binary. A user-passphrase (zero-knowledge) mode would be the next step.
+- "Lock note" is a UI lock, separate from encryption.
+- Forgotten backup password cannot be recovered. Download-all-data is deliberately readable.

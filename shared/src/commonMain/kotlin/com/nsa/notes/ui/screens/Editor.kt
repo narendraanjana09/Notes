@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
@@ -512,6 +513,7 @@ fun EditorScreen(
     val kbFrac = (imeDp / 90.dp).coerceIn(0f, 1f)
     val restGap = 24.dp + navBottom()
     val gap = restGap + (8.dp - restGap) * kbFrac
+    androidx.compose.runtime.CompositionLocalProvider(LocalToolHint provides toast) {
     Box(Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
         val tint by animateColorAsState(if (colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
         Box(Modifier.fillMaxSize().background(tint))
@@ -564,14 +566,21 @@ fun EditorScreen(
                     }
                     // Body
                     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (rearrange) blockRanges().forEach { r ->
+                        val wobble by androidx.compose.animation.core.rememberInfiniteTransition(label = "wobble").animateFloat(
+                            -1f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(230, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "w",
+                        )
+                        if (rearrange) blockRanges().forEachIndexed { bi, r ->
                             val first = lines[r.first]
                             androidx.compose.runtime.key(first.id) {
                                 val dragging = r.any { lines[it].id == dragId }
                                 Box(
                                     Modifier.onGloballyPositioned { tops[first.id] = it.positionInParent().y; heights[first.id] = it.size.height.toFloat() }
                                         .zIndex(if (dragging) 1f else 0f)
-                                        .graphicsLayer { translationY = if (dragging) dragStartTop + dragY - (tops[first.id] ?: dragStartTop) else 0f; val sc = if (dragging) 1.03f else 1f; scaleX = sc; scaleY = sc }
+                                        .graphicsLayer {
+                                            translationY = if (dragging) dragStartTop + dragY - (tops[first.id] ?: dragStartTop) else 0f
+                                            val sc = if (dragging) 1.03f else 1f; scaleX = sc; scaleY = sc
+                                            rotationZ = if (dragging) 0f else wobble * 0.45f * (if (bi % 2 == 0) 1f else -1f)   // tiny "jiggle" while rearranging
+                                        }
                                         .pointerInput(first.id) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { dragId = first.id; dragStartTop = tops[first.id] ?: 0f; dragY = 0f },
@@ -621,6 +630,7 @@ fun EditorScreen(
                                         onOpenImage = { focusManager.clearFocus(); val names = imageNames(); viewer = names to names.indexOf(line.text).coerceAtLeast(0) },
                                         onElementMenu = { focusManager.clearFocus(); elementMenu = line.id },
                                         onRemove = { pendingRemove = line.id },
+                                        onDividerLongPress = { enterRearrange() },
                                     )
                                 }
                             }
@@ -734,6 +744,7 @@ fun EditorScreen(
             onConfirm = { confirmDelete = false; scope.launch { if (id != 0L) onTrash(id); onClose() } }, onDismiss = { confirmDelete = false },
         )
     }
+    }
 }
 
 /** Bottom sheet with a title and tappable rows (share options, element actions). */
@@ -772,13 +783,13 @@ private fun ActionSheet(visible: Boolean, title: String, onDismiss: () -> Unit, 
 @Composable
 private fun LineRow(
     line: Line, showHint: Boolean, requester: FocusRequester, rearrange: Boolean, dragging: Boolean, onChange: (TextFieldValue) -> Unit, onFocus: () -> Unit,
-    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {}, grouped: Boolean = false,
+    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {}, grouped: Boolean = false, onDividerLongPress: () -> Unit = {},
 ) {
     val c = N.c
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     if (line.kind == Kind.Divider) {
         Box(
-            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !rearrange, onLongClick = onElementMenu, onClick = onElementMenu).semantics { contentDescription = "Divider" },
+            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !rearrange, onLongClick = onDividerLongPress, onClick = onElementMenu).semantics { contentDescription = "Divider" },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(if (dragging) c.accent else c.outline)) }
         return
@@ -786,7 +797,14 @@ private fun LineRow(
     if (line.kind == Kind.Image || line.kind == Kind.Drawing) {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Box(Modifier.combinedClickable(src, null, enabled = !rearrange, onLongClick = onElementMenu, onClick = if (line.kind == Kind.Image) onOpenImage else onEdit)) {
-                if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth()) else DrawingView(line.text)
+                if (rearrange) {
+                    // Compact tiles while rearranging so blocks are short and easy to move around.
+                    if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth().height(76.dp), fixedHeight = true)
+                    else Row(
+                        Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp)).background(c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f)).border(1.dp, c.outlineSoft, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) { SvgIcon(Ico.DrawPen2, size = 22.dp, tint = c.accent, strokeWidth = 1.8f); T("Drawing", 15f, FontWeight.Medium, c.ink2) }
+                } else if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth()) else DrawingView(line.text)
             }
             if (!rearrange) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove).semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
                 SvgIcon(Ico.Close, size = 16.dp, tint = c.ink, strokeWidth = 2.4f)
@@ -902,11 +920,33 @@ private fun RearrangeBar(modifier: Modifier, canUndo: Boolean, canRedo: Boolean,
     }
 }
 
+/** Long-pressing a toolbar button tells the user what it does. */
+private val LocalToolHint = androidx.compose.runtime.compositionLocalOf<(String) -> Unit> { {} }
+
+private val toolHints = mapOf(
+    "Text style" to "Text style: bold, italic, underline, strikethrough and highlight for the selected text",
+    "Checklist" to "Checklist: turn this line into a to-do item",
+    "Bullets" to "Bullets: turn this line into a bullet point",
+    "Insert images" to "Insert images: add one or more pictures from your gallery",
+    "Draw" to "Draw: sketch or handwrite on a canvas inside the note",
+    "Divider" to "Divider: add a line to separate sections",
+    "Note color" to "Note colour: choose a background colour for this note",
+    "Undo" to "Undo: reverse your last change",
+    "Redo" to "Redo: bring back the change you undid",
+    "Highlight" to "Highlight: mark the selected text with a highlighter",
+    "Normal text" to "Normal: remove bold, italic and other styling",
+    "Bold" to "Bold: make the selected text bold",
+    "Italic" to "Italic: slant the selected text",
+    "Underline" to "Underline: underline the selected text",
+    "Strikethrough" to "Strikethrough: cross out the selected text",
+)
+
 @Composable
 private fun ToolLabel(text: String, desc: String, on: Boolean, onClick: () -> Unit, modifier: Modifier, weight: FontWeight, italic: Boolean, deco: TextDecoration, size: Float = 17f) {
     val c = N.c
     val bg by animateColorAsState(if (on) c.peach else Color.Transparent, tween(180), label = "tl")
-    Box(modifier.semantics { contentDescription = desc }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(scaleDown = 0.88f, onClick = onClick), contentAlignment = Alignment.Center) {
+    val hint = LocalToolHint.current
+    Box(modifier.semantics { contentDescription = desc }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(scaleDown = 0.88f, onLongClick = { hint(toolHints[desc] ?: desc) }, onClick = onClick), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.text.BasicText(
             text, style = style(N.t.jakarta, size, weight, if (on) c.accent else c.ink)
                 .copy(fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal, textDecoration = deco),
@@ -918,7 +958,8 @@ private fun ToolLabel(text: String, desc: String, on: Boolean, onClick: () -> Un
 private fun ToolIcon(icon: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = icon) {
     val c = N.c
     val bg by animateColorAsState(if (on) c.peach else Color.Transparent, tween(180), label = "tb")
-    Box(modifier.semantics { contentDescription = label }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(enabled = enabled, scaleDown = 0.82f, onClick = onClick), contentAlignment = Alignment.Center) {
+    val hint = LocalToolHint.current
+    Box(modifier.semantics { contentDescription = label }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(enabled = enabled, scaleDown = 0.82f, onLongClick = { hint(toolHints[label] ?: label) }, onClick = onClick), contentAlignment = Alignment.Center) {
         SvgIcon(icon, size = 22.dp, tint = if (on) c.accent else if (enabled) c.ink else c.hint, strokeWidth = 1.8f)
     }
 }

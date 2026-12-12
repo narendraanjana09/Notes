@@ -80,7 +80,7 @@ actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit = r
                     val names = images.mapIndexedNotNull { i, img ->
                         UIImageJPEGRepresentation(img, 0.85)?.let { data ->
                             val name = "img_${base + i}.jpg"
-                            data.writeToFile(imagesDir() + "/" + name, atomically = true)
+                            writeStoredImageBytes(name, data.toBytes())
                             name
                         }
                     }
@@ -96,22 +96,20 @@ actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit = r
 }
 
 actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispatchers.Main) {
-    val img = UIImage.imageWithContentsOfFile(imagesDir() + "/" + name) ?: return@withContext false
+    val img = readStoredImageBytes(name)?.let { UIImage.imageWithData(it.toNSData()) } ?: return@withContext false
     platform.UIKit.UIImageWriteToSavedPhotosAlbum(img, null, null, null)
     true
 }
 
 actual fun platformShareImages(names: List<String>) {
     val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
-    val items = names.mapNotNull { UIImage.imageWithContentsOfFile(imagesDir() + "/" + it) }
+    val items = names.mapNotNull { n -> readStoredImageBytes(n)?.let { UIImage.imageWithData(it.toNSData()) } }
     if (items.isEmpty()) return
     root.presentViewController(platform.UIKit.UIActivityViewController(items, null), animated = true, completion = null)
 }
 
 actual suspend fun loadStoredImage(name: String): ImageBitmap? = withContext(Dispatchers.Default) {
-    val data = NSData.dataWithContentsOfFile(imagesDir() + "/" + name) ?: return@withContext null
-    val bytes = ByteArray(data.length.toInt())
-    if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
+    val bytes = readStoredImageBytes(name) ?: return@withContext null
     runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
 }
 
@@ -127,10 +125,17 @@ private fun NSData.toBytes(): ByteArray {
 
 private fun ByteArray.toNSData(): NSData = usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }
 
-actual fun readStoredImageBytes(name: String): ByteArray? = NSData.dataWithContentsOfFile(imagesDir() + "/" + name)?.toBytes()
+actual fun readStoredImageBytes(name: String): ByteArray? =
+    NSData.dataWithContentsOfFile(imagesDir() + "/" + name)?.toBytes()?.let { com.nsa.notes.crypto.Vault.openBytes(it, name) }
+
+actual fun sealStoredImage(name: String) {
+    val raw = NSData.dataWithContentsOfFile(imagesDir() + "/" + name)?.toBytes() ?: return
+    if (!com.nsa.notes.crypto.Vault.isSealedBytes(raw)) com.nsa.notes.crypto.Vault.sealBytes(raw, name).toNSData().writeToFile(imagesDir() + "/" + name, atomically = true)
+}
 
 actual fun writeStoredImageBytes(name: String, bytes: ByteArray) {
-    bytes.toNSData().writeToFile(imagesDir() + "/" + name.substringAfterLast('/'), atomically = true)
+    val n = name.substringAfterLast('/')
+    com.nsa.notes.crypto.Vault.sealBytes(bytes, n).toNSData().writeToFile(imagesDir() + "/" + n, atomically = true)
 }
 
 @Composable
@@ -162,7 +167,7 @@ actual fun rememberFileImporter(onPicked: (ByteArray) -> Unit): () -> Unit = rem
     {
         val root = UIApplication.sharedApplication.keyWindow?.rootViewController
         if (root != null) {
-            val picker = platform.UIKit.UIDocumentPickerViewController(forOpeningContentTypes = listOf(platform.UniformTypeIdentifiers.UTTypeZIP), asCopy = true)
+            val picker = platform.UIKit.UIDocumentPickerViewController(forOpeningContentTypes = listOf(platform.UniformTypeIdentifiers.UTTypeData), asCopy = true)
             val d = PickDocDelegate { it?.let(onPicked) }
             docKeepAlive.add(d); picker.delegate = d
             root.presentViewController(picker, animated = true, completion = null)

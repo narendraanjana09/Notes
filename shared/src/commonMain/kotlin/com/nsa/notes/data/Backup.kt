@@ -1,5 +1,6 @@
 package com.nsa.notes.data
 
+import com.nsa.notes.crypto.BackupCrypto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -16,18 +17,28 @@ import kotlinx.serialization.json.Json
     val folders: List<BackupFolder> = emptyList(), val notes: List<BackupNote> = emptyList(), val settings: BackupSettings? = null,
 )
 
+/** The backup is password protected and no password was given. */
+class BackupPasswordRequired : Exception("This backup is password protected")
+/** Wrong password, or the file is damaged. */
+class BackupWrongPassword : Exception("Wrong password, or the backup is damaged")
+
 data class ImportSummary(val notes: Int, val folders: Int, val images: Int, val skipped: Int)
 
-/** Exports notes (text, formatting, drawings, pictures, folders, settings) to a zip and restores them from one. */
+/**
+ * Exports notes (text, formatting, drawings, pictures, folders, settings) and restores them.
+ * A restorable backup is always encrypted with a password the user chooses (it must be readable on a new phone, so it can't use a
+ * device key). [exportReadable] is the opposite: a plain, human-readable copy that can't be imported back.
+ */
 class BackupService(private val db: NotesDatabase, private val prefs: Prefs) {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun imagesIn(body: String) = NoteBody.parse(body).filterIsInstance<Block.Image>().map { it.name }
 
     /** [ids] limits the export to those notes; null exports everything, including Recently deleted. */
-    suspend fun export(ids: Set<Long>? = null): ByteArray {
-        val folders = db.folderDao().all(); val byId = folders.associateBy { it.id }
-        val notes = db.noteDao().all().filter { ids == null || it.id in ids }
+    suspend fun export(password: String, ids: Set<Long>? = null): ByteArray {
+        require(password.isNotEmpty()) { "A password is required for a restorable backup" }
+        val folders = db.folderDao().all().map { it.opened() }; val byId = folders.associateBy { it.id }
+        val notes = db.noteDao().all().map { it.opened() }.filter { ids == null || it.id in ids }
         val used = notes.mapNotNull { it.folderId }.toSet()
         val s = prefs.current()
         val file = BackupFile(
@@ -44,13 +55,13 @@ class BackupService(private val db: NotesDatabase, private val prefs: Prefs) {
             entries += "text/${i + 1}-$safe.txt" to text.encodeToByteArray()
         }
         notes.flatMap { imagesIn(it.body) }.toSet().forEach { name -> readStoredImageBytes(name)?.let { entries += "images/$name" to it } }
-        return Zip.write(entries)
+        return BackupCrypto.encrypt(Zip.write(entries), password)
     }
 
     /** A human-readable copy of everything (not restorable: it has no `notes.json`), e.g. for a data-access request. */
     suspend fun exportReadable(): ByteArray {
-        val folders = db.folderDao().all().associateBy { it.id }
-        val notes = db.noteDao().all()
+        val folders = db.folderDao().all().map { it.opened() }.associateBy { it.id }
+        val notes = db.noteDao().all().map { it.opened() }
         val s = prefs.current()
         val sb = StringBuilder()
         fun q(v: String) = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
@@ -73,26 +84,30 @@ class BackupService(private val db: NotesDatabase, private val prefs: Prefs) {
         return Zip.write(entries)
     }
 
-    suspend fun import(bytes: ByteArray): ImportSummary {
-        val entries = Zip.read(bytes)
+    suspend fun import(bytes: ByteArray, password: String? = null): ImportSummary {
+        val plain = if (BackupCrypto.isEncrypted(bytes)) {
+            if (password.isNullOrEmpty()) throw BackupPasswordRequired()
+            BackupCrypto.decrypt(bytes, password) ?: throw BackupWrongPassword()
+        } else bytes
+        val entries = Zip.read(plain)
         val file = json.decodeFromString(BackupFile.serializer(), (entries["notes.json"] ?: error("This isn't a Notes backup (notes.json missing)")).decodeToString())
         require(file.app == "notes") { "This isn't a Notes backup" }
         val folderDao = db.folderDao(); val noteDao = db.noteDao()
         var addedFolders = 0
         val folderIds = HashMap<String, Long>()
-        folderDao.all().forEach { folderIds[it.name.lowercase()] = it.id }
+        folderDao.all().map { it.opened() }.forEach { folderIds[it.name.lowercase()] = it.id }
         val wanted = (file.folders.map { it.name to it.style } + file.notes.mapNotNull { n -> n.folder?.let { it to "personal" } }).distinctBy { it.first.lowercase() }
         for ((name, style) in wanted) if (name.lowercase() !in folderIds) {
             val st = file.folders.firstOrNull { it.name == name }
-            folderIds[name.lowercase()] = folderDao.insert(FolderEntity(name = name, style = style, createdAt = st?.createdAt ?: nowMillis())); addedFolders++
+            folderIds[name.lowercase()] = folderDao.insert(FolderEntity(name = name, style = style, createdAt = st?.createdAt ?: nowMillis()).sealed()); addedFolders++
         }
         var added = 0; var skipped = 0; var images = 0
         for (n in file.notes) {
             val fid = n.folder?.lowercase()?.let(folderIds::get)
             val existing = noteDao.byCreatedAt(n.createdAt)
             val entity = NoteEntity(title = n.title, body = n.body, folderId = fid, pinned = n.pinned, locked = n.locked, createdAt = n.createdAt, updatedAt = n.updatedAt, deletedAt = n.deletedAt, sharedAt = n.sharedAt, color = n.color)
-            if (existing == null) { noteDao.insert(entity); added++ }
-            else if (existing.updatedAt < n.updatedAt) { noteDao.update(entity.copy(id = existing.id, legacyKey = existing.legacyKey)); added++ }
+            if (existing == null) { noteDao.insert(entity.sealed()); added++ }
+            else if (existing.updatedAt < n.updatedAt) { noteDao.update(entity.copy(id = existing.id, legacyKey = existing.legacyKey).sealed()); added++ }
             else skipped++
             imagesIn(n.body).forEach { name -> entries["images/$name"]?.let { writeStoredImageBytes(name, it); images++ } }
         }

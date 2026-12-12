@@ -345,8 +345,8 @@ fun DataTransferScreen(onBack: () -> Unit, onExport: () -> Unit, onImport: () ->
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 40.dp + navBottom())) {
                     SectionTitle("Backup")
                     Card(300) {
-                        SettingRow(Ico.Upload, "Export backup", onExport, subtitle = "Zip with notes, pictures and settings", height = 64.dp); RowDivider()
-                        SettingRow(Ico.Database, "Import backup", onImport, subtitle = "Restore from a Notes zip", height = 64.dp)
+                        SettingRow(Ico.Upload, "Export backup", onExport, subtitle = "Encrypted file with notes, pictures and settings", height = 64.dp); RowDivider()
+                        SettingRow(Ico.Database, "Import backup", onImport, subtitle = "Restore from an encrypted backup", height = 64.dp)
                     }
                     Column(Modifier.padding(top = 20.dp)) {
                         SectionTitle("Your data")

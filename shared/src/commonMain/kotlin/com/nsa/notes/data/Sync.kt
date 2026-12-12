@@ -1,6 +1,7 @@
 package com.nsa.notes.data
 
 import com.nsa.notes.auth.AuthRepository
+import com.nsa.notes.crypto.Vault
 import com.nsa.notes.auth.RealtimeDbRest
 import com.nsa.notes.auth.asObjectOrEmpty
 import com.nsa.notes.auth.appJson
@@ -32,9 +33,15 @@ class SyncRepository(
 
     private fun folderKey(name: String) = "f" + name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "x" }
 
-    /** Returns true when anything changed on either side. Throws on network/permission failure. */
+    /**
+     * Returns true when anything changed on either side. Throws on network/permission failure.
+     * Everything private (title, body, folder, flags, colour, folder names) is sealed with the account's cloud key; only the
+     * note's `createdAt`/`updatedAt` stay readable so devices can order changes. Older plain-text documents are still read,
+     * and are replaced by encrypted ones on the next push.
+     */
     suspend fun sync(): Boolean = mutex.withLock {
         val (uid, token) = auth.freshIdToken() ?: return false
+        val cc = Vault.cloud(uid)
         val path = "NotesApp/v2/$uid"
         val remote = cloud.get(path, token).asObjectOrEmpty()
         val remoteNotes = remote["notes"].asObjectOrEmpty()
@@ -44,58 +51,84 @@ class SyncRepository(
         var changed = false
         val noteDao = db.noteDao(); val folderDao = db.folderDao()
 
-        // folders: add the ones we don't have
-        var localFolders = folderDao.all()
-        remoteFolders.forEach { (key, v) ->
-            if (localFolders.none { folderKey(it.name) == key }) {
-                val o = v.jsonObject
-                folderDao.insert(FolderEntity(name = o.str("name"), style = o.str("style").ifEmpty { "personal" }, createdAt = o.lng("createdAt").takeIf { it > 0 } ?: nowMillis()))
+        /** The private fields of a cloud document, whether it is sealed (new) or plain (legacy); null if it can't be read. */
+        fun readDoc(o: JsonObject, ctx: String): JsonObject? {
+            val e = o["e"]?.jsonPrimitive?.contentOrNull ?: return o
+            return cc.open(e, ctx)?.let { runCatching { appJson.parseToJsonElement(it).jsonObject }.getOrNull() }
+        }
+
+        // folders: add the ones we don't have (matched by name, compared case-insensitively)
+        var localFolders = folderDao.all().map { it.opened() }
+        val remoteFolderDocs = remoteFolders.mapNotNull { (key, v) -> readDoc(v.jsonObject, "folder:$key")?.let { key to it } }
+        remoteFolderDocs.forEach { (_, o) ->
+            val name = o.str("name")
+            if (name.isNotBlank() && localFolders.none { it.name.equals(name, ignoreCase = true) }) {
+                folderDao.insert(FolderEntity(name = name, style = o.str("style").ifEmpty { "personal" }, createdAt = o.lng("createdAt").takeIf { it > 0 } ?: nowMillis()).sealed())
                 changed = true
             }
         }
-        localFolders = folderDao.all()
+        localFolders = folderDao.all().map { it.opened() }
+        fun folderIdFor(ref: String): Long? = localFolders.firstOrNull { cc.tag(it.name) == ref || folderKey(it.name) == ref }?.id
 
         // notes deleted for good elsewhere
         noteDao.all().filter { it.createdAt in remoteTombs }.forEach { noteDao.deleteForever(it.id); changed = true }
 
         // notes from the cloud
-        remoteNotes.forEach { (_, v) ->
+        remoteNotes.forEach { (key, v) ->
             val o = v.jsonObject
             val created = o.lng("createdAt")
             if (created == 0L || created in localTombs) return@forEach
+            val doc = readDoc(o, "note:$key") ?: return@forEach   // can't be read (other key) -> leave it alone
             val local = noteDao.byCreatedAt(created)
             val updated = o.lng("updatedAt")
-            val folderId = localFolders.firstOrNull { folderKey(it.name) == o.str("folder") }?.id
             val incoming = NoteEntity(
-                id = local?.id ?: 0, title = o.str("title"), body = o.str("body"), folderId = folderId,
-                pinned = o.bool("pinned"), locked = o.bool("locked"), createdAt = created, updatedAt = updated,
-                deletedAt = o.lng("deletedAt").takeIf { it > 0 }, sharedAt = local?.sharedAt, legacyKey = local?.legacyKey,
-                color = o.str("color").ifEmpty { null },
-            )
+                id = local?.id ?: 0, title = doc.str("title"), body = doc.str("body"), folderId = folderIdFor(doc.str("folder")),
+                pinned = doc.bool("pinned"), locked = doc.bool("locked"), createdAt = created, updatedAt = updated,
+                deletedAt = doc.lng("deletedAt").takeIf { it > 0 }, sharedAt = local?.sharedAt, legacyKey = local?.legacyKey,
+                color = doc.str("color").ifEmpty { null },
+            ).sealed()
             if (local == null) { noteDao.insert(incoming); changed = true }
             else if (updated > local.updatedAt) { noteDao.update(incoming); changed = true }
         }
 
-        // push our state when it differs
-        val notes = noteDao.all()
+        // push our state when it differs: unchanged documents keep their existing ciphertext, so an idle sync writes nothing
+        val notes = noteDao.all().map { it.opened() }
         val tombs = localTombs + remoteTombs
+        var dirty = false
         val notesJson = buildJsonObject {
             notes.forEach { n ->
-                put("n${n.createdAt}", buildJsonObject {
+                val key = "n${n.createdAt}"
+                val payload = buildJsonObject {
                     put("title", n.title); put("body", n.body)
-                    put("folder", localFolders.firstOrNull { it.id == n.folderId }?.let { folderKey(it.name) } ?: "")
-                    put("pinned", n.pinned); put("locked", n.locked); put("createdAt", n.createdAt); put("updatedAt", n.updatedAt)
-                    put("deletedAt", n.deletedAt ?: 0L); put("color", n.color ?: "")
-                })
+                    put("folder", localFolders.firstOrNull { it.id == n.folderId }?.let { cc.tag(it.name) } ?: "")
+                    put("pinned", n.pinned); put("locked", n.locked); put("deletedAt", n.deletedAt ?: 0L); put("color", n.color ?: "")
+                }
+                val existing = remoteNotes[key]?.jsonObject
+                val same = existing != null && existing["e"] != null && existing.lng("updatedAt") == n.updatedAt && readDoc(existing, "note:$key") == payload
+                if (same) put(key, existing!!) else {
+                    dirty = true
+                    put(key, buildJsonObject {
+                        put("createdAt", n.createdAt); put("updatedAt", n.updatedAt)
+                        put("e", cc.seal(appJson.encodeToString(JsonElement.serializer(), payload), "note:$key"))
+                    })
+                }
             }
         }
         val foldersJson = buildJsonObject {
-            localFolders.forEach { f -> put(folderKey(f.name), buildJsonObject { put("name", f.name); put("style", f.style); put("createdAt", f.createdAt) }) }
+            localFolders.forEach { f ->
+                val key = "f" + cc.tag(f.name)
+                val payload = buildJsonObject { put("name", f.name); put("style", f.style); put("createdAt", f.createdAt) }
+                val existing = remoteFolders[key]?.jsonObject
+                if (existing != null && existing["e"] != null && readDoc(existing, "folder:$key") == payload) put(key, existing)
+                else { dirty = true; put(key, buildJsonObject { put("e", cc.seal(appJson.encodeToString(JsonElement.serializer(), payload), "folder:$key")) }) }
+            }
         }
         val tombJson = buildJsonObject { tombs.forEach { put("t$it", true) } }
-        val merged = buildJsonObject { put("notes", notesJson); put("folders", foldersJson); put("tombstones", tombJson) }
-        val remoteSame = remote["notes"] == notesJson && remote["folders"] == foldersJson && remote["tombstones"].asObjectOrEmpty() == tombJson
-        if (!remoteSame) { cloud.put(path, appJson.encodeToString(JsonElement.serializer(), merged), token); changed = true }
+        if (remote["notes"].asObjectOrEmpty().keys != notesJson.keys || remoteFolders.keys != foldersJson.keys || remote["tombstones"].asObjectOrEmpty() != tombJson) dirty = true
+        if (dirty) {
+            val merged = buildJsonObject { put("notes", notesJson); put("folders", foldersJson); put("tombstones", tombJson); put("enc", 1) }
+            cloud.put(path, appJson.encodeToString(JsonElement.serializer(), merged), token); changed = true
+        }
         changed
     }
 

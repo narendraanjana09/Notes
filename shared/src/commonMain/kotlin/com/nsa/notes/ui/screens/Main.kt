@@ -89,7 +89,7 @@ fun PillNav(selected: String, onSelect: (String) -> Unit, modifier: Modifier = M
     val shape = RoundedCornerShape(36.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 16.dp + navBottom()).height(72.dp)
-            .shadow(20.dp, shape, ambientColor = Color(0xFF8A3E0E).copy(alpha = if (c.dark) 0.6f else 0.35f), spotColor = Color(0xFF8A3E0E).copy(alpha = if (c.dark) 0.7f else 0.5f))
+            .shadow(34.dp, shape, ambientColor = Color(0xFF8A3E0E).copy(alpha = if (c.dark) 0.8f else 0.55f), spotColor = Color(0xFF8A3E0E).copy(alpha = if (c.dark) 0.9f else 0.7f))
             .background(c.nav, shape).padding(6.dp),
     ) {
         val gap = 6.dp

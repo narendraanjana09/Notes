@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -154,7 +155,8 @@ fun Modifier.pop(delayMs: Int = 800, durationMs: Int = 600, overshoot: Float = 1
 
 /** Tap target with a springy press-down scale and no ripple (micro-interaction used everywhere). */
 @Composable
-fun Modifier.pressable(enabled: Boolean = true, scaleDown: Float = 0.96f, onClick: () -> Unit): Modifier {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.pressable(enabled: Boolean = true, scaleDown: Float = 0.96f, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val s by androidx.compose.animation.core.animateFloatAsState(
@@ -162,7 +164,8 @@ fun Modifier.pressable(enabled: Boolean = true, scaleDown: Float = 0.96f, onClic
     )
     return this
         .graphicsLayer { scaleX = s; scaleY = s }
-        .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
+        .then(if (onLongClick != null) Modifier.combinedClickable(interactionSource = source, indication = null, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
+        else Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick))
 }
 
 // ---------- backdrop ----------
