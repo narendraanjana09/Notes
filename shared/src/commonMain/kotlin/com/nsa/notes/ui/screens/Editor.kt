@@ -484,7 +484,11 @@ fun EditorScreen(
         bs.getOrNull(bi - 1)?.let { u -> val t = tops[lines[u.first].id]; val uh = heights[lines[u.first].id]; if (t != null && uh != null && center < t + uh / 2f) move(u.first) }
     }
 
-    val gap = if (imeVisible) 8.dp else 24.dp + navBottom()
+    // Continuous in the keyboard height (not a boolean switch) so the toolbar never steps when the keyboard finishes hiding.
+    val imeDp = with(density) { androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density).toDp() }
+    val kbFrac = (imeDp / 90.dp).coerceIn(0f, 1f)
+    val restGap = 24.dp + navBottom()
+    val gap = restGap + (8.dp - restGap) * kbFrac
     Box(Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
         val tint by animateColorAsState(if (colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
         Box(Modifier.fillMaxSize().background(tint))
