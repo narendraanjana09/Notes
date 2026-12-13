@@ -333,7 +333,7 @@ private fun FolderTile(label: String, icon: String, bubble: Color, tint: Color, 
 
 /** Welcome / sign-in prompt (screen 3). */
 @Composable
-fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApple: () -> Unit, onSkip: () -> Unit) {
+fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApple: () -> Unit, onSkip: () -> Unit, showSkip: Boolean = true) {
     val c = N.c
     Box(Modifier.fillMaxSize()) {
         Backdrop()
@@ -342,7 +342,7 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
             val dy = ((maxHeight - 844.dp) * 0.3f).coerceAtLeast(0.dp) + (safeTop(28.dp) - 28.dp).coerceAtLeast(0.dp) * 0.6f
             Box(Modifier.align(Alignment.TopCenter).width(stageW).fillMaxSize()) {
                 IconButton(Ico.BackBold, onBack, Modifier.offset(16.dp, safeTop(28.dp)), 44.dp, 22.dp, c.ink, 2.6f, if (c.dark) c.peach else Color(0xFFF6E7D8))
-                Box(Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = safeTop(28.dp)).height(44.dp).clip(RoundedCornerShape(22.dp)).pressable(onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                if (showSkip) Box(Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = safeTop(28.dp)).height(44.dp).clip(RoundedCornerShape(22.dp)).pressable(onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     T("Skip", 15f, FontWeight.Bold, c.accentDark)
                 }
                 Column(Modifier.offset(24.dp, safeTop(28.dp) + 76.dp).width(stageW - 48.dp)) {
