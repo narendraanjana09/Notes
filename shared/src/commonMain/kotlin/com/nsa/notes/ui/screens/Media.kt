@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -150,7 +151,7 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
     var current by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
     var color by remember { mutableStateOf(PenColors[0]) }
     var width by remember { mutableStateOf(6) }
-    var expanded by remember { mutableStateOf(drawingHeight(strokes.toList()) > Strokes.H) }
+    var canvasH by remember { mutableStateOf(drawingHeight(strokes.toList()).coerceIn(Strokes.H, MaxDrawH)) }
     val custom = remember { mutableStateListOf<Long>() }
     var picker by remember { mutableStateOf(false) }
     var hue by remember { mutableStateOf(0.06f) }
@@ -168,9 +169,6 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                 Box(Modifier.size(44.dp).pressable(enabled = redo.isNotEmpty()) { strokes.add(redo.removeAt(redo.lastIndex)) }.semantics { contentDescription = "Redo stroke" }, contentAlignment = Alignment.Center) {
                     SvgIcon(Ico.Redo, size = 22.dp, tint = if (redo.isNotEmpty()) c.ink else c.hint, strokeWidth = 1.8f)
                 }
-                Box(Modifier.size(44.dp).pressable { expanded = !expanded }.semantics { contentDescription = if (expanded) "Shrink canvas" else "Enlarge canvas" }, contentAlignment = Alignment.Center) {
-                    SvgIcon(if (expanded) Ico.Collapse else Ico.Expand, size = 22.dp, tint = if (expanded) c.accent else c.ink, strokeWidth = 1.8f)
-                }
                 Box(Modifier.size(44.dp).pressable(enabled = strokes.isNotEmpty()) { strokes.clear(); redo.clear() }.semantics { contentDescription = "Clear" }, contentAlignment = Alignment.Center) {
                     SvgIcon(Ico.Trash, size = 22.dp, tint = if (strokes.isNotEmpty()) c.danger else c.hint, strokeWidth = 1.8f)
                 }
@@ -181,8 +179,10 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                 val wPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toPx() }
                 val hPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
-                val canvasH = if (expanded) (hPx / wPx * Strokes.W).toInt().coerceIn(Strokes.H, MaxDrawH) else Strokes.H
+                val fitH = ((hPx - with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }) / wPx * Strokes.W).toInt().coerceIn(Strokes.H, MaxDrawH)
+                androidx.compose.runtime.LaunchedEffect(fitH) { if (canvasH > fitH) canvasH = fitH }
                 val shape = RoundedCornerShape(24.dp)
+                Column {
                 Canvas(
                     Modifier.fillMaxWidth().aspectRatio(Strokes.W / canvasH.toFloat()).clip(shape)
                         .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.White).border(1.dp, c.outlineSoft, shape)
@@ -198,6 +198,14 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                 ) {
                     drawStrokes(strokes.toList(), c.ink)
                     if (current.isNotEmpty()) drawStrokes(listOf(Stroke(color, width, current)), c.ink)
+                }
+                // Drag handle on the bottom edge: pull down to make the canvas taller, up to shrink it.
+                Box(
+                    Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = "Resize canvas" }.pointerInput(fitH) {
+                        detectVerticalDragGestures { ch, dy -> ch.consume(); canvasH = (canvasH + dy / wPx * Strokes.W).toInt().coerceIn(Strokes.H, fitH) }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(width = 44.dp, height = 5.dp).clip(CircleShape).background(c.outline)) }
                 }
             }
             androidx.compose.animation.AnimatedVisibility(picker) {

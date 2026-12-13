@@ -14,11 +14,11 @@ object AppleSignIn {
 }
 
 suspend fun requestAppleIdToken(): AppleResult {
-    val p = AppleSignIn.provider ?: return AppleResult.Failure("Sign in with Apple is not available on this device.")
+    val p = AppleSignIn.provider ?: return AppleResult.Failure("Sign in with Apple isn't available on this device.")
     return kotlin.coroutines.suspendCoroutine { cont ->
         var done = false
         fun finish(r: AppleResult) { if (!done) { done = true; cont.resumeWith(Result.success(r)) } }
-        runCatching { p({ t, n -> finish(AppleResult.Token(t, n)) }, { finish(AppleResult.Cancelled) }, { finish(AppleResult.Failure(it)) }) }
-            .onFailure { finish(AppleResult.Failure(it.message ?: "Sign in with Apple failed.")) }
+        runCatching { p({ t, n -> finish(AppleResult.Token(t, n)) }, { finish(AppleResult.Cancelled) }, { finish(AppleResult.Failure("Couldn't sign you in with Apple. Please try again.")) }) }
+            .onFailure { finish(AppleResult.Failure("Couldn't sign you in with Apple. Please try again.")) }
     }
 }

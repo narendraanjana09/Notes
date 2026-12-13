@@ -65,14 +65,12 @@ class FirebaseAuthRest(private val http: HttpClient) {
 
     private fun friendly(code: String?): String = when {
         code == null -> "Something went wrong. Please try again."
-        code.startsWith("EMAIL_EXISTS") -> "An account with this email already exists."
-        code.startsWith("INVALID_LOGIN_CREDENTIALS") || code.startsWith("INVALID_PASSWORD") || code.startsWith("EMAIL_NOT_FOUND") ->
-            "Incorrect email or password."
-        code.startsWith("WEAK_PASSWORD") -> "Password must be at least 6 characters."
-        code.startsWith("INVALID_EMAIL") -> "Enter a valid email address."
-        code.startsWith("TOO_MANY_ATTEMPTS") -> "Too many attempts. Try again later."
-        code.startsWith("OPERATION_NOT_ALLOWED") -> "This sign-in method is not enabled in Firebase yet."
-        else -> code.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+        code.startsWith("EMAIL_EXISTS") || code.startsWith("CREDENTIAL_ALREADY_IN_USE") ->
+            "This email is already linked to another sign-in method. Try the other one."
+        code.startsWith("USER_DISABLED") -> "This account has been disabled."
+        code.startsWith("TOO_MANY_ATTEMPTS") -> "Too many attempts. Try again in a little while."
+        else -> "Couldn't sign you in. Please try again."
+
     }
 
     suspend fun signInWithGoogle(googleIdToken: String): AuthResponse =

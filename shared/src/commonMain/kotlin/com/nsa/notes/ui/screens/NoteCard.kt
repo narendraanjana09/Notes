@@ -28,6 +28,11 @@ import com.nsa.notes.data.NoteBody
 import com.nsa.notes.data.NoteEntity
 import com.nsa.notes.data.friendlyDate
 import com.nsa.notes.ui.Ico
+import com.nsa.notes.ui.MenuItem
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.shadow
 import com.nsa.notes.ui.N
 import com.nsa.notes.ui.SvgIcon
 import com.nsa.notes.ui.T
@@ -36,12 +41,59 @@ import com.nsa.notes.ui.pressable
 import com.nsa.notes.ui.tone
 import com.nsa.notes.ui.toneAccent
 
+/** Actions offered by the long-press menu on a note card; provided once by App. */
+class NoteActions(
+    val pin: (NoteEntity) -> Unit, val lock: (NoteEntity) -> Unit, val duplicate: (NoteEntity) -> Unit,
+    val share: (NoteEntity) -> Unit, val delete: (NoteEntity) -> Unit,
+)
+val LocalNoteActions = androidx.compose.runtime.staticCompositionLocalOf<NoteActions?> { null }
+
+@Composable
+private fun NoteCardMenu(note: NoteEntity, actions: NoteActions, onDismiss: () -> Unit) {
+    val c = N.c
+    val pos = androidx.compose.runtime.remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
+                val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(8, (windowSize.width - popupContentSize.width - 8).coerceAtLeast(8))
+                val below = anchorBounds.top + 40
+                val y = if (below + popupContentSize.height < windowSize.height - 16) below else (windowSize.height - popupContentSize.height - 16).coerceAtLeast(16)
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        }
+    }
+    val items = listOf(
+        MenuItem(Ico.Pin, if (note.pinned) "Unpin" else "Pin") { actions.pin(note) },
+        MenuItem(Ico.Lock, if (note.locked) "Unlock" else "Lock") { actions.lock(note) },
+        MenuItem(Ico.Duplicate, "Duplicate") { actions.duplicate(note) },
+        MenuItem(Ico.Share, "Share") { actions.share(note) },
+        MenuItem(Ico.Trash, "Delete", destructive = true) { actions.delete(note) },
+    )
+    androidx.compose.ui.window.Popup(pos, onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(200.dp).shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = c.shadow.copy(alpha = .22f), spotColor = c.shadow.copy(alpha = .22f))
+                .background(c.surface, RoundedCornerShape(18.dp)).padding(vertical = 6.dp),
+        ) {
+            items.forEach { item ->
+                Row(
+                    Modifier.fillMaxWidth().height(46.dp).pressable(scaleDown = 0.98f) { onDismiss(); item.onClick() }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    SvgIcon(item.icon, size = 20.dp, tint = if (item.destructive) c.danger else c.ink, strokeWidth = 1.8f)
+                    T(item.label, 15f, FontWeight.Normal, if (item.destructive) c.danger else c.ink)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun NoteCard(
     note: NoteEntity, folder: FolderEntity?, showPreview: Boolean, index: Int,
     onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null,
 ) {
     val c = N.c
+    val actions = LocalNoteActions.current
+    var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val style = FolderStyle.of(note.color ?: folder?.style ?: "personal")
     val shape = RoundedCornerShape(24.dp)
     val accent = c.toneAccent(style.accent)
@@ -49,8 +101,9 @@ fun NoteCard(
     val checks = blocks.filterIsInstance<Block.Check>()
     Column(
         modifier.fadeUp(delayMs = 250 + (index.coerceAtMost(8)) * 50, durationMs = 600).clip(shape).background(c.tone(style.bg))
-            .pressable(onClick = onClick).padding(16.dp),
+            .pressable(onLongClick = if (actions != null) ({ menuOpen = true }) else onLongClick, onClick = onClick).padding(16.dp),
     ) {
+        if (menuOpen && actions != null) NoteCardMenu(note, actions) { menuOpen = false }
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = if (c.dark) 0.12f else 0.65f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
                 T(folder?.name ?: "Notes", 11f, FontWeight.Bold, accent, maxLines = 1)

@@ -36,7 +36,7 @@ class AuthRepository(private val rest: FirebaseAuthRest, private val prefs: Pref
     suspend fun signOut() = prefs.clearUser()
 
     private suspend fun runCatchingAuth(block: suspend () -> AuthResponse): AuthOutcome =
-        try { block().persist() } catch (e: FirebaseException) { AuthOutcome.Error(e.message ?: "Sign-in failed.") }
+        try { block().persist() } catch (e: FirebaseException) { AuthOutcome.Error(e.message ?: "Couldn't sign you in. Please try again.") }
         catch (e: Exception) { AuthOutcome.Error("Network error. Check your connection and try again.") }
 
     private suspend fun AuthResponse.persist(): AuthOutcome {

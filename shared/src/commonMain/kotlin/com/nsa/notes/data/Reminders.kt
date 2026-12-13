@@ -23,7 +23,15 @@ object ReminderCopy {
         "Don't forget" to "Save that thing you want to remember tomorrow.",
         "Quick note?" to "Capture a win from today, big or small.",
     )
-    fun pick(slot: Int): Pair<String, String> = (if (slot == 0) morning else evening).random()
+    /** First name of the signed-in user, set by the app so reminders can greet them. */
+    var userName: String = ""
+    private fun first() = userName.trim().substringBefore(' ')
+    fun pick(slot: Int): Pair<String, String> {
+        val (title, body) = (if (slot == 0) morning else evening).random()
+        val n = first()
+        if (n.isEmpty()) return title to body
+        return if (title.endsWith("?")) title.dropLast(1) + ", $n?" to body else "$title, $n" to body
+    }
 }
 
 interface ReminderController {

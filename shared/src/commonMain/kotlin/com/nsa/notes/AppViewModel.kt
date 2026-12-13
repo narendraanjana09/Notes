@@ -53,7 +53,7 @@ class AppViewModel : ViewModel() {
             repo.ensureDefaultFolders()
             when (val r = c.migrator.migrateLocal()) {
                 is MigrationResult.Migrated -> _messages.tryEmit("Moved ${r.notes} ${if (r.notes == 1) "note" else "notes"} from the old app")
-                is MigrationResult.Failed -> _messages.tryEmit(r.reason)
+                is MigrationResult.Failed -> _messages.tryEmit("Couldn't bring your old notes across. They are safe; we'll try again next time.")
                 MigrationResult.NothingToMigrate -> {}
             }
             repo.purgeExpiredTrash()
@@ -76,12 +76,18 @@ class AppViewModel : ViewModel() {
                         lastSyncError = null
                         if (first) { first = false; toast("Notes synced") }
                     }.onFailure { e ->
-                        val m = "Sync failed: ${e.message ?: "check your connection"}"
+                        val m = if (isOffline(e)) "You're offline. Notes will sync when you're back online." else "Couldn't sync your notes right now. We'll try again soon."
                         if (m != lastSyncError) { lastSyncError = m; toast(m) }
                     }
                 }
             }
         }
+    }
+
+    /** True when the failure looks like a missing / flaky network rather than a server or app problem. */
+    private fun isOffline(e: Throwable): Boolean {
+        val n = e::class.simpleName.orEmpty() + " " + e.message.orEmpty()
+        return listOf("UnresolvedAddress", "UnknownHost", "ConnectException", "Timeout", "Unable to resolve", "offline", "Network", "SocketException", "nodename").any { n.contains(it, true) }
     }
 
     fun toast(message: String) { _messages.tryEmit(message) }
@@ -107,19 +113,20 @@ class AppViewModel : ViewModel() {
     fun purgeTrash() = viewModelScope.launch { repo.purgeExpiredTrash() }
     /** Builds a backup zip (all notes, or just [id]) and hands the bytes to [onReady]. */
     fun exportBackup(id: Long? = null, onReady: (ByteArray) -> Unit) = viewModelScope.launch {
-        runCatching { c.backup.export(id?.let { setOf(it) }) }.onSuccess(onReady).onFailure { toast("Export failed: ${it.message}") }
+        runCatching { c.backup.export(id?.let { setOf(it) }) }.onSuccess(onReady).onFailure { toast("Couldn't export your notes. Please try again.") }
     }
     fun exportReadable(onReady: (ByteArray) -> Unit) = viewModelScope.launch {
-        runCatching { c.backup.exportReadable() }.onSuccess(onReady).onFailure { toast("Export failed: ${it.message}") }
+        runCatching { c.backup.exportReadable() }.onSuccess(onReady).onFailure { toast("Couldn't export your notes. Please try again.") }
     }
     fun importBackup(bytes: ByteArray) = viewModelScope.launch {
         runCatching { c.backup.import(bytes) }.onSuccess {
             toast(if (it.notes == 0 && it.skipped > 0) "Everything in the backup is already here" else "Imported ${it.notes} ${if (it.notes == 1) "note" else "notes"}" + if (it.images > 0) " and ${it.images} ${if (it.images == 1) "picture" else "pictures"}" else "")
-        }.onFailure { toast("Import failed: ${it.message}") }
+        }.onFailure { toast("That file couldn't be imported. Choose a backup made with this app.") }
     }
     fun deleteForever(id: Long) = viewModelScope.launch { repo.deleteForever(id) }
     fun emptyTrash() = viewModelScope.launch { repo.emptyTrash() }
     fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { repo.setPinned(id, pinned) }
+    fun setLocked(id: Long, locked: Boolean) = viewModelScope.launch { repo.setLocked(id, locked); toast(if (locked) "Locked. Find it in Folders > Locked notes" else "Note unlocked") }
     fun markShared(id: Long) = viewModelScope.launch { repo.markShared(id) }
     fun duplicate(id: Long) = viewModelScope.launch { repo.duplicate(id)?.let { toast("Note duplicated") } }
     fun addFolder(name: String, style: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch { val id = repo.addFolder(name, style); onCreated(id) }
@@ -133,7 +140,7 @@ class AppViewModel : ViewModel() {
     private fun launchAuth(onSuccess: () -> Unit, call: suspend () -> AuthOutcome) = viewModelScope.launch {
         _busy.value = true
         try {
-            when (val r = runCatching { call() }.getOrElse { AuthOutcome.Error(it.message ?: "Sign-in failed") }) {
+            when (val r = runCatching { call() }.getOrElse { AuthOutcome.Error(if (isOffline(it)) "No internet connection. Please try again." else "Couldn't sign you in. Please try again.") }) {
                 is AuthOutcome.Success -> { migrateCloud(r.uid, r.idToken); onSuccess() }
                 AuthOutcome.Cancelled -> {}
                 is AuthOutcome.Error -> toast(r.message)
@@ -144,7 +151,7 @@ class AppViewModel : ViewModel() {
     private suspend fun migrateCloud(uid: String, idToken: String) {
         when (val r = c.migrator.migrateCloud(uid, idToken)) {
             is MigrationResult.Migrated -> toast("Imported ${r.notes} ${if (r.notes == 1) "note" else "notes"} from your old account")
-            is MigrationResult.Failed -> toast(r.reason)
+            is MigrationResult.Failed -> toast("Couldn't restore your cloud notes right now. They are safe; please try again later.")
             MigrationResult.NothingToMigrate -> {}
         }
     }

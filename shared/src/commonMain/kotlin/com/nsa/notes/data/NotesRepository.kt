@@ -41,6 +41,7 @@ class NotesRepository(private val db: NotesDatabase, private val onRemoved: susp
         return old.size
     }
     suspend fun setPinned(id: Long, pinned: Boolean) = notes.get(id)?.let { notes.update(it.copy(pinned = pinned)) }
+    suspend fun setLocked(id: Long, locked: Boolean) = notes.get(id)?.let { notes.update(it.copy(locked = locked)) }
     suspend fun markShared(id: Long) = notes.get(id)?.let { notes.update(it.copy(sharedAt = nowMillis())) }
 
     suspend fun duplicate(id: Long): Long? = notes.get(id)?.let {

@@ -14,7 +14,7 @@ On first launch the app reads the old `notes_db` (Room) and `Notes` SharedPrefer
 After the first sign-in it imports the old Firebase RTDB data (`NotesApp/data/<uid>`), verifies, and deletes `data/<uid>` and `users/<uid>` from RTDB.
 
 ## Google sign-in checklist (needs you)
-1. Firebase console → project `shiksha-aid` → Authentication → Sign-in method: enable **Google** and **Email/Password**.
+1. Firebase console → project `shiksha-aid` → Authentication → Sign-in method: enable **Google** and **Apple** (Email/Password is not needed).
 2. Project settings → your Android app `com.nsa.notes`: add the **SHA-1 and SHA-256** of your debug keystore (`./gradlew signingReport`) and release keystore.
 3. Google Cloud console → Credentials: ensure an **Android OAuth client** exists for `com.nsa.notes` + SHA-1, and a **Web client**; its ID goes in `auth/FirebaseConfig.kt` (`GOOGLE_WEB_CLIENT_ID`).
 4. Realtime Database rules must allow an authenticated user to read/write `NotesApp/data/{uid}` and `NotesApp/users/{uid}` (needed for cloud migration/delete) **and `NotesApp/v2/{uid}`** (Auto Sync), e.g. `"v2": {"$uid": {".read": "auth.uid === $uid", ".write": "auth.uid === $uid"}}`.

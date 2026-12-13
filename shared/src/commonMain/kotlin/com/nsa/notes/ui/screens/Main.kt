@@ -228,7 +228,7 @@ fun HomeScreen(
                     item { FilterChip("All", Ico.GridAll, filter == "all", 2.2f) { filter = "all" } }
                     item { FilterChip("Pinned", Ico.Pin, filter == "pinned", 2.2f) { filter = "pinned" } }
                     item { FilterChip("Tasks", Ico.CheckCircle, filter == "tasks", 2.2f) { filter = "tasks" } }
-                    items(folders.size) { i -> val f = folders[i]; FilterChip(f.name, Ico.Folder, filter == "f:${f.id}", 2.2f) { filter = "f:${f.id}" } }
+                    items(folders.size) { i -> val f = folders[i]; FilterChip(f.name, FolderStyle.iconOf(f.style), filter == "f:${f.id}", 2.2f) { filter = "f:${f.id}" } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(top = 19.dp)) {
                     if (visible.isEmpty()) {
@@ -385,7 +385,7 @@ fun FoldersScreen(
                 }
                 items(shown.size, key = { "f${shown[it].id}" }) { i ->
                     val f = shown[i]
-                    FolderTile(f.name, FolderStyle.of(f.style), counts[f.id] ?: 0, 200 + i * 100) { onOpenFolder("folder/${f.id}") }
+                    FolderTile(f.name, FolderStyle.of(f.style), counts[f.id] ?: 0, 200 + i * 100, FolderStyle.iconOf(f.style)) { onOpenFolder("folder/${f.id}") }
                 }
                 if (query.isBlank() || "locked notes".contains(query.trim(), true)) item(key = "locked") {
                     FolderTile("Locked notes", FolderStyle.Blue, lockedCount, 200 + shown.size * 100, Ico.LockShield) { onOpenFolder("list/locked") }

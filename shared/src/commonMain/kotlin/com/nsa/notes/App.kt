@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nsa.notes.data.nowMillis
 import com.nsa.notes.data.platformOpenUrl
+import com.nsa.notes.data.platformShareText
 import com.nsa.notes.ui.N
 import com.nsa.notes.ui.ConfirmDialog
 import com.nsa.notes.ui.NewFolderDialog
@@ -51,6 +52,7 @@ fun App() {
     val settings by vm.settings.collectAsState()
     val ready by vm.ready.collectAsState()
     val s = settings
+    com.nsa.notes.data.ReminderCopy.userName = s?.userName.orEmpty()
     NotesTheme(s?.themeMode ?: com.nsa.notes.data.ThemeMode.System) {
         if (s == null || !ready) { Box(Modifier.fillMaxSize().let { it }) { com.nsa.notes.ui.Backdrop() }; return@NotesTheme }
         AppRoot(vm, s)
@@ -95,7 +97,14 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val ad = com.nsa.notes.ui.Adaptive.of(maxWidth.value)
-        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad) {
+        val noteActions = androidx.compose.runtime.remember(vm) {
+            com.nsa.notes.ui.screens.NoteActions(
+                pin = { vm.setPinned(it.id, !it.pinned) }, lock = { vm.setLocked(it.id, !it.locked) }, duplicate = { vm.duplicate(it.id) },
+                share = { n -> platformShareText((n.title.ifBlank { "Note" }) + "\n\n" + com.nsa.notes.data.NoteBody.plain(n.body)); vm.markShared(n.id) },
+                delete = { vm.trashNote(it.id) },
+            )
+        }
+        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad, com.nsa.notes.ui.screens.LocalNoteActions provides noteActions) {
         AnimatedContent(
             targetState = top, label = "nav", modifier = Modifier.fillMaxSize().background(N.c.bg),
             transitionSpec = {

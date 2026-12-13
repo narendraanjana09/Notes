@@ -133,6 +133,7 @@ fun NewFolderDialog(visible: Boolean, onCreate: (String, String) -> Unit, onDism
     val c = N.c
     var name by remember(visible) { mutableStateOf("") }
     var style by remember(visible) { mutableStateOf(FolderStyle.Personal.key) }
+    var icon by remember(visible) { mutableStateOf(FolderStyle.Personal.icon) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(visible) { if (visible) { delay(250); runCatching { focus.requestFocus() } } }
     Scrim(visible, onDismiss = onDismiss)
@@ -164,9 +165,24 @@ fun NewFolderDialog(visible: Boolean, onCreate: (String, String) -> Unit, onDism
                         ) { if (sel) SvgIcon(Ico.Check, size = 16.dp, tint = st.accent, strokeWidth = 3f) }
                     }
                 }
+                val st0 = FolderStyle.of(style)
+                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FolderStyle.iconChoices.chunked(6).forEach { rowIcons ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowIcons.forEach { ic ->
+                                val sel = ic == icon
+                                Box(
+                                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (sel) c.tone(st0.bg) else c.cream)
+                                        .border(if (sel) 1.5.dp else 0.dp, st0.accent, RoundedCornerShape(12.dp)).pressable { icon = ic },
+                                    contentAlignment = Alignment.Center,
+                                ) { SvgIcon(ic, size = 22.dp, tint = if (sel) st0.accent else c.ink2, strokeWidth = 1.8f) }
+                            }
+                        }
+                    }
+                }
                 Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     DialogButton("Cancel", c.ink, Modifier.weight(1f), onDismiss)
-                    DialogButton("Create", if (name.isBlank()) c.muted else c.accent, Modifier.weight(1f)) { if (name.isNotBlank()) onCreate(name.trim(), style) }
+                    DialogButton("Create", if (name.isBlank()) c.muted else c.accent, Modifier.weight(1f)) { if (name.isNotBlank()) onCreate(name.trim(), FolderStyle.withIcon(style, icon)) }
                 }
             }
         }
