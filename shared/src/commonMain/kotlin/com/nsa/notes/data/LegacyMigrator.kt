@@ -30,13 +30,14 @@ class LegacyMigrator(
     private val cloud: RealtimeDbRest,
 ) {
     /** Step 1 of 2: v1's on-device Room database and SharedPreferences. */
-    suspend fun migrateLocal(): MigrationResult {
+    suspend fun migrateLocal(onFound: () -> Unit = {}): MigrationResult {
         if (prefs.current().legacyLocalMigrated) return MigrationResult.NothingToMigrate
         repo.ensureDefaultFolders()
         if (!local.hasLegacyData()) {
             prefs.setLegacyLocalMigrated(true)
             return MigrationResult.NothingToMigrate
         }
+        onFound()
         return try {
             val old = local.readNotes()
             val folderId = repo.firstFolderId()
@@ -55,7 +56,7 @@ class LegacyMigrator(
      * Step 2 of 2: v1's Firebase Realtime Database copy, available once the user signs in.
      * Imports `NotesApp/data/<uid>`, verifies, then deletes `NotesApp/data/<uid>` and `NotesApp/users/<uid>`.
      */
-    suspend fun migrateCloud(uid: String, idToken: String): MigrationResult {
+    suspend fun migrateCloud(uid: String, idToken: String, onFound: () -> Unit = {}): MigrationResult {
         if (prefs.current().legacyCloudMigrated) return MigrationResult.NothingToMigrate
         return try {
             repo.ensureDefaultFolders()
@@ -64,6 +65,7 @@ class LegacyMigrator(
             val folderId = repo.firstFolderId()
             val entities = remote.values.mapNotNull { (it as? JsonObject)?.toLegacyNote() }.map { it.toEntity(folderId) }
             if (entities.isNotEmpty()) {
+                onFound()
                 db.noteDao().insertAllIgnoringDuplicates(entities)
                 if (!verify(entities)) return MigrationResult.Failed("Cloud notes could not be verified; cloud data kept.")
             }

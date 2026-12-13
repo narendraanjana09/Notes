@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -42,6 +43,22 @@ class AppViewModel : ViewModel() {
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
+    private val _migrating = MutableStateFlow(false)
+    /** True while old notes are being moved in (shows the "moving your notes" dialog). */
+    val migrating: StateFlow<Boolean> = _migrating.asStateFlow()
+    private val _askSync = MutableStateFlow(false)
+    /** True after a sign-in when Auto Sync is still off (shows the "turn on Auto Sync?" sheet). */
+    val askSync: StateFlow<Boolean> = _askSync.asStateFlow()
+    fun answerSync(on: Boolean) { _askSync.value = false; if (on) setAutoSync(true) }
+    private var migrationShownAt = 0L
+    private val showMigrating = { migrationShownAt = nowMillis(); _migrating.value = true }
+    /** Keeps the dialog up long enough to read, so it never just flashes. */
+    private suspend fun hideMigrating() {
+        if (!_migrating.value) return
+        val left = 1600 - (nowMillis() - migrationShownAt)
+        if (left > 0) kotlinx.coroutines.delay(left)
+        _migrating.value = false
+    }
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
     private val _ready = MutableStateFlow(false)
@@ -51,7 +68,7 @@ class AppViewModel : ViewModel() {
     init {
         viewModelScope.launch {
             repo.ensureDefaultFolders()
-            when (val r = c.migrator.migrateLocal()) {
+            when (val r = c.migrator.migrateLocal(showMigrating).also { hideMigrating() }) {
                 is MigrationResult.Migrated -> _messages.tryEmit("Moved ${r.notes} ${if (r.notes == 1) "note" else "notes"} from the old app")
                 is MigrationResult.Failed -> _messages.tryEmit("Couldn't bring your old notes across. They are safe; we'll try again next time.")
                 MigrationResult.NothingToMigrate -> {}
@@ -141,7 +158,11 @@ class AppViewModel : ViewModel() {
         _busy.value = true
         try {
             when (val r = runCatching { call() }.getOrElse { CrashReporter.record("sign-in", it); AuthOutcome.Error(if (isOffline(it)) "No internet connection. Please try again." else "Couldn't sign you in. Please try again.") }) {
-                is AuthOutcome.Success -> { migrateCloud(r.uid, r.idToken); onSuccess() }
+                is AuthOutcome.Success -> {
+                    migrateCloud(r.uid, r.idToken); onSuccess()
+                    // Only ask when there is something to back up: notes already on the device, or ones just brought in.
+                    if (settings.value?.autoSync != true && (repo.activeNotes.first() + repo.deletedNotes.first()).isNotEmpty()) _askSync.value = true
+                }
                 AuthOutcome.Cancelled -> {}
                 is AuthOutcome.Error -> toast(r.message)
             }
@@ -149,7 +170,7 @@ class AppViewModel : ViewModel() {
     }
 
     private suspend fun migrateCloud(uid: String, idToken: String) {
-        when (val r = c.migrator.migrateCloud(uid, idToken)) {
+        when (val r = c.migrator.migrateCloud(uid, idToken, showMigrating).also { hideMigrating() }) {
             is MigrationResult.Migrated -> toast("Imported ${r.notes} ${if (r.notes == 1) "note" else "notes"} from your old account")
             is MigrationResult.Failed -> toast("Couldn't restore your cloud notes right now. They are safe; please try again later.")
             MigrationResult.NothingToMigrate -> {}

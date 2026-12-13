@@ -68,6 +68,8 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val trash by vm.trash.collectAsState()
     val folders by vm.folders.collectAsState()
     val busy by vm.busy.collectAsState()
+    val migrating by vm.migrating.collectAsState()
+    val askSync by vm.askSync.collectAsState()
     var toast by remember { mutableStateOf<String?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -188,6 +190,8 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         }
         if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp.coerceAtMost(ad.listWidth)))
         Toast(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = (110 + 0).dp))
+        com.nsa.notes.ui.MigrationDialog(migrating)
+        com.nsa.notes.ui.AutoSyncSheet(askSync && !migrating, { vm.answerSync(true) }, { vm.answerSync(false) })
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })
         ConfirmDialog(confirmSignOut, "Sign out of your account? Your notes stay on this device.", "Sign out", { confirmSignOut = false; vm.signOut { vm.toast("Signed out") } }, { confirmSignOut = false })
         ConfirmDialog(confirmClear, "Delete all your data and sign out? This can't be undone.", "Delete all", { confirmClear = false; vm.clearAllData { nav.reset("intro") } }, { confirmClear = false })
