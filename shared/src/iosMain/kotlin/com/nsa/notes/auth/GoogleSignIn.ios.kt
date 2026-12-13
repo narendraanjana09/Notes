@@ -14,7 +14,7 @@ actual suspend fun requestGoogleIdToken(): GoogleResult {
     return kotlin.coroutines.suspendCoroutine { cont ->
         var done = false
         fun finish(r: GoogleResult) { if (!done) { done = true; cont.resumeWith(Result.success(r)) } }
-        runCatching { p({ finish(GoogleResult.Token(it)) }, { finish(GoogleResult.Cancelled) }, { finish(GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")) }) }
+        runCatching { p({ finish(GoogleResult.Token(it)) }, { finish(GoogleResult.Cancelled) }, { println("NotesAuth: google provider error " + it); finish(GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")) }) }
             .onFailure { finish(GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")) }
     }
 }

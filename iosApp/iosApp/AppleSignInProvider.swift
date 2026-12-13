@@ -90,7 +90,7 @@ final class GoogleSignInProvider: NSObject, ASWebAuthenticationPresentationConte
             if let e = err as? ASWebAuthenticationSessionError, e.code == .canceledLogin { onCancel(); return }
             guard err == nil, let url = url,
                   let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
-                onError(err?.localizedDescription ?? "No code"); return
+                NSLog("NotesAuth: google auth sheet failed: %@ url=%@", String(describing: err), String(describing: url)); onError(err?.localizedDescription ?? "No code"); return
             }
             self.exchange(code: code, verifier: verifier, redirect: redirect, onToken: onToken, onError: onError)
         }
@@ -110,7 +110,7 @@ final class GoogleSignInProvider: NSObject, ASWebAuthenticationPresentationConte
             DispatchQueue.main.async {
                 guard err == nil, let data = data,
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let idToken = json["id_token"] as? String else { onError(err?.localizedDescription ?? "No token"); return }
+                      let idToken = json["id_token"] as? String else { NSLog("NotesAuth: google token exchange failed: %@ body=%@", String(describing: err), String(data: data ?? Data(), encoding: .utf8) ?? ""); onError(err?.localizedDescription ?? "No token"); return }
                 onToken(idToken)
             }
         }.resume()

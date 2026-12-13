@@ -140,7 +140,7 @@ class AppViewModel : ViewModel() {
     private fun launchAuth(onSuccess: () -> Unit, call: suspend () -> AuthOutcome) = viewModelScope.launch {
         _busy.value = true
         try {
-            when (val r = runCatching { call() }.getOrElse { AuthOutcome.Error(if (isOffline(it)) "No internet connection. Please try again." else "Couldn't sign you in. Please try again.") }) {
+            when (val r = runCatching { call() }.getOrElse { CrashReporter.record("sign-in", it); AuthOutcome.Error(if (isOffline(it)) "No internet connection. Please try again." else "Couldn't sign you in. Please try again.") }) {
                 is AuthOutcome.Success -> { migrateCloud(r.uid, r.idToken); onSuccess() }
                 AuthOutcome.Cancelled -> {}
                 is AuthOutcome.Error -> toast(r.message)

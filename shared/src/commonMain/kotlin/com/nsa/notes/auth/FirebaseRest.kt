@@ -43,10 +43,11 @@ data class AuthResponse(
     val expiresIn: String = "3600",
 )
 
+/** No defaults on purpose: kotlinx.serialization skips default values, and Firebase needs every field sent. */
 @Serializable private data class IdpRequest(
-    val postBody: String, val requestUri: String = "http://localhost",
-    val returnIdpCredential: Boolean = true, val returnSecureToken: Boolean = true,
+    val postBody: String, val requestUri: String, val returnIdpCredential: Boolean, val returnSecureToken: Boolean,
 )
+private fun idp(postBody: String) = IdpRequest(postBody, "http://localhost", returnIdpCredential = true, returnSecureToken = true)
 @Serializable private data class RefreshResponse(val id_token: String = "", val refresh_token: String = "", val user_id: String = "")
 
 /** Firebase Authentication through its public REST API, so it works unchanged on Android and iOS. */
@@ -58,6 +59,7 @@ class FirebaseAuthRest(private val http: HttpClient) {
             val msg = runCatching {
                 appJson.parseToJsonElement(bodyAsText()).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
             }.getOrNull()
+            println("NotesAuth: firebase error " + status + " " + msg)
             throw FirebaseException(friendly(msg))
         }
         return this
@@ -77,14 +79,14 @@ class FirebaseAuthRest(private val http: HttpClient) {
         http.post("$base/accounts:signInWithIdp") {
             parameter("key", FirebaseConfig.API_KEY)
             contentType(ContentType.Application.Json)
-            setBody(IdpRequest(postBody = "id_token=$googleIdToken&providerId=google.com"))
+            setBody(idp("id_token=$googleIdToken&providerId=google.com"))
         }.orThrow().body()
 
     suspend fun signInWithApple(appleIdToken: String, rawNonce: String): AuthResponse =
         http.post("$base/accounts:signInWithIdp") {
             parameter("key", FirebaseConfig.API_KEY)
             contentType(ContentType.Application.Json)
-            setBody(IdpRequest(postBody = "id_token=$appleIdToken&providerId=apple.com&nonce=$rawNonce"))
+            setBody(idp("id_token=$appleIdToken&providerId=apple.com&nonce=$rawNonce"))
         }.orThrow().body()
 
     /** Exchanges a refresh token for a fresh ID token, or null if the session is no longer valid. */

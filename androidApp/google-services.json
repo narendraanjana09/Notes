@@ -1,0 +1,207 @@
+{
+  "project_info": {
+    "project_number": "1018363210699",
+    "firebase_url": "https://shiksha-aid-default-rtdb.firebaseio.com",
+    "project_id": "shiksha-aid",
+    "storage_bucket": "shiksha-aid.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1018363210699:android:f1e4a7854ef47579b3244e",
+        "android_client_info": {
+          "package_name": "com.nsa.appblocker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJ3rVbV-d-ZBFAk5ZjdKTwHgAkRpxNTLs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.nsa.notes.ios"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1018363210699:android:2edda98ce1397a03b3244e",
+        "android_client_info": {
+          "package_name": "com.nsa.myApp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJ3rVbV-d-ZBFAk5ZjdKTwHgAkRpxNTLs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.nsa.notes.ios"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1018363210699:android:18ded3d8c15e4125b3244e",
+        "android_client_info": {
+          "package_name": "com.nsa.notes"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1018363210699-3a9i73q7vurp04rfbloqv16mfqajcfmu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nsa.notes",
+            "certificate_hash": "a43f82f13e82ed2ec034db230df93f3bec342cd0"
+          }
+        },
+        {
+          "client_id": "1018363210699-9vu1dc2cbd1r18ubfbgm3so41530fj82.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nsa.notes",
+            "certificate_hash": "fa047d002970f1c20ad9f73e2111480e568b2737"
+          }
+        },
+        {
+          "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJ3rVbV-d-ZBFAk5ZjdKTwHgAkRpxNTLs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.nsa.notes.ios"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1018363210699:android:896fa4566c41943db3244e",
+        "android_client_info": {
+          "package_name": "com.nsa.qrscaner"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJ3rVbV-d-ZBFAk5ZjdKTwHgAkRpxNTLs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.nsa.notes.ios"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1018363210699:android:c093258ddc4eef27b3244e",
+        "android_client_info": {
+          "package_name": "com.nsa.randomchat"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJ3rVbV-d-ZBFAk5ZjdKTwHgAkRpxNTLs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1018363210699-7s10u1k3sre59p70gdhbrip2dog2lv1p.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.nsa.notes.ios"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

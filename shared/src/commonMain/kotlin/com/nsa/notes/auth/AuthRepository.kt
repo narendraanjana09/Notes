@@ -14,7 +14,7 @@ class AuthRepository(private val rest: FirebaseAuthRest, private val prefs: Pref
     suspend fun signInWithGoogle(): AuthOutcome = when (val g = requestGoogleIdToken()) {
         GoogleResult.Cancelled -> AuthOutcome.Cancelled
         is GoogleResult.Failure -> AuthOutcome.Error(g.message)
-        is GoogleResult.Token -> run { rest.signInWithGoogle(g.idToken) }.persist()
+        is GoogleResult.Token -> runCatchingAuth { rest.signInWithGoogle(g.idToken) }
     }
 
     suspend fun signInWithApple(): AuthOutcome = when (val a = requestAppleIdToken()) {
@@ -36,7 +36,7 @@ class AuthRepository(private val rest: FirebaseAuthRest, private val prefs: Pref
     suspend fun signOut() = prefs.clearUser()
 
     private suspend fun runCatchingAuth(block: suspend () -> AuthResponse): AuthOutcome =
-        try { block().persist() } catch (e: FirebaseException) { AuthOutcome.Error(e.message ?: "Couldn't sign you in. Please try again.") }
+        try { block().persist() } catch (e: FirebaseException) { com.nsa.notes.CrashReporter.record("firebase sign-in", e); AuthOutcome.Error(e.message ?: "Couldn't sign you in. Please try again.") }
         catch (e: Exception) { AuthOutcome.Error("Network error. Check your connection and try again.") }
 
     private suspend fun AuthResponse.persist(): AuthOutcome {

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -357,18 +358,20 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
                     TiltedCard(69.dp, 308.dp + dy, 170.dp, 228.dp, -4f, Color(0xFFFFE3CB), 26.dp, Modifier, { spread.value })
                     WelcomeCard(Modifier.offset(96.dp, 318.dp + dy))
                 }
+                var active by remember { androidx.compose.runtime.mutableStateOf("") }
+                LaunchedEffect(busy) { if (!busy) active = "" }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp + com.nsa.notes.ui.navBottom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlineButton(onGoogle, Modifier.fadeUp(600, 600), 60.dp) {
-                        if (busy) T("Signing in…", 17f, FontWeight.Bold, c.ink) else {
+                    OutlineButton({ if (!busy) { active = "google"; onGoogle() } }, Modifier.fadeUp(600, 600), 60.dp) {
+                        if (busy && active == "google") T("Signing in…", 17f, FontWeight.Bold, c.ink) else {
                             SvgIcon(Ico.Google, size = 22.dp, strokeWidth = 0f); Box(Modifier.width(12.dp)); T("Continue with Google", 17f, FontWeight.Bold, c.ink)
                         }
                     }
                     if (com.nsa.notes.auth.AppleSignIn.available) Row(
-                        Modifier.fadeUp(650, 600).fillMaxWidth().height(60.dp).clip(CircleShape).background(if (c.dark) Color.White else Color.Black).pressable(onClick = onApple),
+                        Modifier.fadeUp(650, 600).fillMaxWidth().height(60.dp).clip(CircleShape).background(if (c.dark) Color.White else Color.Black).pressable(onClick = { if (!busy) { active = "apple"; onApple() } }),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val fg = if (c.dark) Color.Black else Color.White
-                        AppleLogo(22.dp, fg); Box(Modifier.width(10.dp)); T("Continue with Apple", 17f, FontWeight.Bold, fg)
+                        if (busy && active == "apple") T("Signing in…", 17f, FontWeight.Bold, fg) else { AppleLogo(22.dp, fg); Box(Modifier.width(10.dp)); T("Continue with Apple", 17f, FontWeight.Bold, fg) }
                     }
                     androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString {
                         append("By continuing you agree to our "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F))); append("Terms"); pop(); append(" and "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F))); append("Privacy Policy"); pop()
