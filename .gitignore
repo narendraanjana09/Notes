@@ -21,3 +21,4 @@ build-sim/
 .kotlin/
 xcuserdata/
 *.xcuserstate
+release/
