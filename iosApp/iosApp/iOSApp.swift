@@ -3,7 +3,7 @@ import Shared
 
 @main
 struct iOSApp: App {
-    init() { AppleSignInProvider.register() }
+    init() { AppleSignInProvider.register(); GoogleSignInProvider.register() }
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)

@@ -1,18 +1,20 @@
 package com.nsa.notes.auth
 
 /**
- * iOS has no built-in Google account sheet. Swift registers a provider at launch that wraps the
- * GoogleSignIn-iOS SDK and returns the ID token (see iosApp/README.md).
+ * iOS has no built-in Google account sheet. Swift (GoogleSignInProvider.swift) registers a provider at launch
+ * that runs Google's OAuth flow in a system web sheet and returns the ID token.
  */
 object IosGoogleSignIn {
-    var provider: (suspend () -> String?)? = null
+    var provider: ((onToken: (String) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit) -> Unit)? = null
 }
 
 actual suspend fun requestGoogleIdToken(): GoogleResult {
     val p = IosGoogleSignIn.provider
         ?: return GoogleResult.Failure("Google sign-in isn't available right now. Try Apple instead.")
-    return runCatching { p() }.fold(
-        onSuccess = { if (it.isNullOrEmpty()) GoogleResult.Cancelled else GoogleResult.Token(it) },
-        onFailure = { GoogleResult.Failure("Couldn't sign you in with Google. Please try again.") },
-    )
+    return kotlin.coroutines.suspendCoroutine { cont ->
+        var done = false
+        fun finish(r: GoogleResult) { if (!done) { done = true; cont.resumeWith(Result.success(r)) } }
+        runCatching { p({ finish(GoogleResult.Token(it)) }, { finish(GoogleResult.Cancelled) }, { finish(GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")) }) }
+            .onFailure { finish(GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")) }
+    }
 }

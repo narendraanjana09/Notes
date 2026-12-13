@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.1018363210699-dobgcrhq1ki15dbbc76iavlkg445eb8t</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>1018363210699-3a9i73q7vurp04rfbloqv16mfqajcfmu.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyAzu-9KkNsQ9bgNF_sq7HXAMETSVsSnu_Y</string>
+	<key>GCM_SENDER_ID</key>
+	<string>1018363210699</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.nsa.notes.ios</string>
+	<key>PROJECT_ID</key>
+	<string>shiksha-aid</string>
+	<key>STORAGE_BUCKET</key>
+	<string>shiksha-aid.appspot.com</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:1018363210699:ios:b89493ea65479b49b3244e</string>
+	<key>DATABASE_URL</key>
+	<string>https://shiksha-aid-default-rtdb.firebaseio.com</string>
+</dict>
+</plist>
