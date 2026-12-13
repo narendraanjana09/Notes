@@ -43,6 +43,8 @@ private val Tabs = Nav.Tabs
 private fun depth(route: String) = when (route) { "home", "folders", "profile" -> 1; else -> 2 }
 private fun tabIndex(route: String) = Tabs.indexOf(route)
 
+private val OnboardOrder = listOf("splash", "onboarding", "welcome")
+
 @Composable
 fun App() {
     val vm: AppViewModel = viewModel { AppViewModel() }
@@ -103,6 +105,12 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                 val forward = depth(to) > depth(from) || to == "welcome" || to == "onboarding" || from == "splash"
                 when {
                     from == "intro" -> (fadeIn(tween(420)) + scaleIn(tween(520, easing = ease), 1.04f) togetherWith fadeOut(tween(200))).apply { targetContentZIndex = 1f }
+                    // Onboarding pages: new page fades + slides in from the right, old one fades + slides out to the left; going back mirrors it.
+                    from in OnboardOrder && to in OnboardOrder -> {
+                        val dir = if (OnboardOrder.indexOf(to) > OnboardOrder.indexOf(from)) 1 else -1
+                        val t = tween<androidx.compose.ui.unit.IntOffset>(480, easing = ease)
+                        (slideInHorizontally(t) { it / 3 * dir } + fadeIn(tween(420, easing = ease))) togetherWith (slideOutHorizontally(t) { -it / 3 * dir } + fadeOut(tween(300, easing = ease)))
+                    }
                     // Tabs: the old page fades out quickly, the new one fades in with a short slide, so the two never blend into each other.
                     from in Tabs && to in Tabs -> {
                         val dir = if (tabIndex(to) > tabIndex(from)) 1 else -1
