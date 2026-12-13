@@ -127,13 +127,10 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                         val dir = if (tabIndex(to) > tabIndex(from)) 1 else -1
                         (slideInHorizontally(tween(380, easing = ease)) { it / 12 * dir } + fadeIn(tween(240, 50))) togetherWith (slideOutHorizontally(tween(260, easing = ease)) { -it / 16 * dir } + fadeOut(tween(90)))
                     }
-                    // Editor rises over the list; closing sinks it back down and reveals the list that is already underneath.
-                    to.startsWith("editor/") -> (slideInVertically(tween(440, easing = ease)) { it / 10 } + fadeIn(tween(260))) togetherWith (fadeOut(tween(240, 120)) + scaleOut(tween(440, easing = ease), 0.97f))
-                    from.startsWith("editor/") -> (fadeIn(tween(1)) + scaleIn(tween(380, easing = ease), 0.97f)) togetherWith (slideOutVertically(tween(340, easing = ease)) { it / 10 } + fadeOut(tween(260)))
-                    // Forward: new page slides in from the right over a page that drifts left; back: the page on top slides away to the right.
-                    forward -> (slideInHorizontally(slide) { it } togetherWith (slideOutHorizontally(slide) { -it / 4 } + fadeOut(tween(300, 60)))).apply { targetContentZIndex = 1f }
-                    else -> ((slideInHorizontally(slide) { -it / 4 } + fadeIn(tween(1))) togetherWith slideOutHorizontally(slide) { it }).apply { targetContentZIndex = -1f }
-                }.using(null).also { if (to.startsWith("editor/")) it.targetContentZIndex = 1f else if (from.startsWith("editor/")) it.targetContentZIndex = -1f }
+                    // Flow screens move as one strip: forward, the new page comes in from the right while the old one leaves to the left; back mirrors it.
+                    forward -> (slideInHorizontally(slide) { it } togetherWith slideOutHorizontally(slide) { -it })
+                    else -> (slideInHorizontally(slide) { -it } togetherWith slideOutHorizontally(slide) { it })
+                }.using(null)
             },
         ) { route ->
             val type = N.t

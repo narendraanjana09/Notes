@@ -25,10 +25,14 @@ actual suspend fun requestGoogleIdToken(): GoogleResult {
             GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")
         }
     } catch (e: GetCredentialCancellationException) {
+        android.util.Log.w("NotesAuth", "google cancelled: " + e.message)
+        com.nsa.notes.CrashReporter.log("google sign-in cancelled")
         GoogleResult.Cancelled
     } catch (e: NoCredentialException) {
         GoogleResult.Failure("Add a Google account to this device, then try again.")
     } catch (e: GetCredentialException) {
+        android.util.Log.e("NotesAuth", "google failed: " + e.type + " " + e.message)
+        com.nsa.notes.CrashReporter.record("google credential " + e.type, e)
         GoogleResult.Failure("Couldn't sign you in with Google. Please try again.")
     }
 }
