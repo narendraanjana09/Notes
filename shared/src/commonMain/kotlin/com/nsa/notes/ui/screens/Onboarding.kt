@@ -247,7 +247,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
     HeroBackground(blobsFlipped = true) {
         with(box) {
             val dy = ((height - 844.dp) * 0.4f).coerceAtLeast(0.dp)
-            TiltedCard(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy, 230.dp, 250.dp, 10f, Color(0xFFFFE3CB).copy(alpha = 0.55f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp).blur(1.5.dp))
+            TiltedCard(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy, 230.dp, 250.dp, 10f, Color(0xFFFFE3CB).copy(alpha = 0.55f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp).blur(3.dp))
             // Search pill with typing animation
             var typed by remember { mutableIntStateOf(0) }
             LaunchedEffect(Unit) { delay(1400); repeat(4) { typed = it + 1; delay(175) } }
