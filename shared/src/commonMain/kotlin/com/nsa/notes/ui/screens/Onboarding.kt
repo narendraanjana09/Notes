@@ -160,7 +160,7 @@ fun SplashScreen(onNext: () -> Unit, onSkip: () -> Unit) {
             val dy = ((height - 844.dp) * 0.45f).coerceAtLeast(0.dp)
             // Back card (blurred, tilted)
             GroupFade(150, 700) {
-                TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp, Modifier.blur(3.dp))
+                TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp)
                 FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
             }
             BottomCopy(
@@ -247,7 +247,7 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
     HeroBackground(blobsFlipped = true) {
         with(box) {
             val dy = ((height - 844.dp) * 0.4f).coerceAtLeast(0.dp)
-            TiltedCard(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy, 230.dp, 250.dp, 10f, Color(0xFFFFE3CB).copy(alpha = 0.55f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp).blur(4.dp))
+            TiltedCard(150.dp.coerceAtMost(width - 120.dp), 208.dp + dy, 230.dp, 250.dp, 10f, Color(0xFFFFE3CB).copy(alpha = 0.55f), 30.dp, Modifier.fadeUp(100, 1000, 60.dp).blur(1.5.dp))
             // Search pill with typing animation
             var typed by remember { mutableIntStateOf(0) }
             LaunchedEffect(Unit) { delay(1400); repeat(4) { typed = it + 1; delay(175) } }
