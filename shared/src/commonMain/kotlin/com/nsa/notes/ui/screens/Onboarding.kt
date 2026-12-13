@@ -121,11 +121,11 @@ private fun Modifier.riseIn(delayMs: Int, durationMs: Int, distance: Dp = 60.dp,
  * shape exactly and fades cleanly with the card, so no rectangular box can show while a card animates in.
  */
 private fun Modifier.glow(radius: Dp, spread: Dp): Modifier = drawBehind {
-    val steps = 10
+    val steps = 20
     for (i in steps downTo 1) {
         val grow = spread.toPx() * i / steps
         drawRoundRect(
-            Color(0xFF3C1400).copy(alpha = 0.045f * (1f - i / (steps + 1f))),
+            Color(0xFF3C1400).copy(alpha = 0.024f * (1f - i / (steps + 1f))),
             topLeft = Offset(-grow, -grow * 0.55f + spread.toPx() * 0.35f),
             size = androidx.compose.ui.geometry.Size(size.width + grow * 2, size.height + grow * 1.5f),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx() + grow),
@@ -160,7 +160,7 @@ fun SplashScreen(onNext: () -> Unit, onSkip: () -> Unit) {
             val dy = ((height - 844.dp) * 0.45f).coerceAtLeast(0.dp)
             // Back card (blurred, tilted)
             GroupFade(150, 700) {
-                TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp)
+                TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp, Modifier.blur(3.dp))
                 FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
             }
             BottomCopy(
