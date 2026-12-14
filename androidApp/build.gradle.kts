@@ -33,6 +33,15 @@ android {
             isMinifyEnabled = false
             signingConfigs.findByName("upload")?.let { signingConfig = it }
         }
+        // Small, shrunk build for Firebase App Distribution tests. Signed with the debug key so it installs over the debug-signed old app.
+        create("beta") {
+            initWith(getByName("release"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
