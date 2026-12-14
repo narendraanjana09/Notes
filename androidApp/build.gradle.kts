@@ -15,7 +15,7 @@ android {
         applicationId = "com.nsa.notes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
+        versionCode = 9
         versionName = "2.0.0"
     }
     // Upload key lives outside the repo; its path and passwords come from ~/.gradle/gradle.properties.
