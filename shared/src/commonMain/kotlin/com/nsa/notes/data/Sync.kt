@@ -4,6 +4,10 @@ import com.nsa.notes.auth.AuthRepository
 import com.nsa.notes.auth.RealtimeDbRest
 import com.nsa.notes.auth.asObjectOrEmpty
 import com.nsa.notes.auth.appJson
+import com.nsa.notes.CrashReporter
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -21,9 +25,10 @@ import kotlinx.serialization.json.put
 /**
  * Auto Sync: keeps `NotesApp/v2/<uid>` in the Realtime Database and the local database in step.
  * Notes are matched by `createdAt`, folders by name; the newer `updatedAt` wins; permanently deleted notes
- * are carried as tombstones so they do not come back from another device. Pictures stay on the device
- * that added them (the note shows a placeholder elsewhere); drawings and text sync fully.
+ * are carried as tombstones so they do not come back from another device. Pictures are uploaded as base64 to
+ * `NotesApp/images/<uid>` and downloaded on devices that lack them; drawings and text sync fully.
  */
+@OptIn(ExperimentalEncodingApi::class)
 class SyncRepository(
     private val db: NotesDatabase, private val repo: NotesRepository, private val prefs: Prefs,
     private val auth: AuthRepository, private val cloud: RealtimeDbRest,
@@ -96,10 +101,44 @@ class SyncRepository(
         val merged = buildJsonObject { put("notes", notesJson); put("folders", foldersJson); put("tombstones", tombJson) }
         val remoteSame = remote["notes"] == notesJson && remote["folders"] == foldersJson && remote["tombstones"].asObjectOrEmpty() == tombJson
         if (!remoteSame) { cloud.put(path, appJson.encodeToString(JsonElement.serializer(), merged), token); changed = true }
+        if (syncImages(uid, token, notes)) changed = true
         changed
     }
+
+    /** Pictures live apart from the notes (`NotesApp/images/<uid>/<name>`, base64) so the notes sync stays small. */
+    private suspend fun syncImages(uid: String, token: String, notes: List<NoteEntity>): Boolean {
+        val wanted = notes
+            .flatMap { n -> NoteBody.parse(n.body).filterIsInstance<Block.Image>().map { it.name } }.toSet()
+        if (wanted.isEmpty()) return false
+        val base = "NotesApp/images/$uid"
+        val remoteKeys = cloud.keys(base, token)
+        var downloaded = false
+        for (name in wanted) {
+            val key = imageKey(name)
+            val local = readStoredImageBytes(name)
+            if (local != null && key !in remoteKeys) {
+                runCatching { cloud.put("$base/$key", appJson.encodeToString(JsonElement.serializer(), JsonPrimitive(Base64.encode(local))), token) }
+                    .onFailure { CrashReporter.record("image upload", it) }
+            } else if (local == null && key in remoteKeys) {
+                runCatching {
+                    val b64 = cloud.get("$base/$key", token)?.jsonPrimitive?.contentOrNull
+                    if (b64 != null) { writeStoredImageBytes(name, Base64.decode(b64)); downloaded = true }
+                }.onFailure { CrashReporter.record("image download", it) }
+            }
+        }
+        if (downloaded) ImageRevision.bump()
+        return downloaded
+    }
+
+    private fun imageKey(name: String) = name.replace('.', '_')
 
     private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.lng(k: String) = this[k]?.jsonPrimitive?.longOrNull ?: 0L
     private fun JsonObject.bool(k: String) = this[k]?.jsonPrimitive?.booleanOrNull ?: false
+}
+
+/** Bumped when a synced picture lands on disk so screens showing a placeholder reload it. */
+object ImageRevision {
+    val value = MutableStateFlow(0)
+    fun bump() { value.value++ }
 }

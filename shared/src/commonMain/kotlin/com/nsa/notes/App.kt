@@ -53,6 +53,7 @@ fun App() {
     val ready by vm.ready.collectAsState()
     val s = settings
     com.nsa.notes.data.ReminderCopy.userName = s?.userName.orEmpty()
+    androidx.compose.runtime.LaunchedEffect(ready) { if (ready) perfAppReady() }
     NotesTheme(s?.themeMode ?: com.nsa.notes.data.ThemeMode.System) {
         if (s == null || !ready) { Box(Modifier.fillMaxSize().let { it }) { com.nsa.notes.ui.Backdrop() }; return@NotesTheme }
         AppRoot(vm, s)
@@ -191,7 +192,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         com.nsa.notes.ui.AutoSyncSheet(askSync && !migrating, { vm.answerSync(true) }, { vm.answerSync(false) })
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })
         ConfirmDialog(confirmSignOut, "Sign out of your account? Your notes stay on this device.", "Sign out", { confirmSignOut = false; vm.signOut { vm.toast("Signed out") } }, { confirmSignOut = false })
-        ConfirmDialog(confirmClear, "Delete all your data and sign out? This can't be undone.", "Delete all", { confirmClear = false; vm.clearAllData { nav.reset("intro") } }, { confirmClear = false })
+        ConfirmDialog(confirmClear, "Delete your account? This permanently erases your notes and pictures from this device and from the cloud, and deletes your account. This can't be undone.", "Delete account", { confirmClear = false; vm.clearAllData { nav.reset("intro") } }, { confirmClear = false })
         }
     }
 }

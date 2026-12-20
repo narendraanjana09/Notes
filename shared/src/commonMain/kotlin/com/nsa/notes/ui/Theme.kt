@@ -70,9 +70,9 @@ val DarkColors = NotesColors(
     hint = Color(0xFF9C8472), accent = Color(0xFFFF7A33), accentDark = Color(0xFFFFA06B), onAccent = Color.White,
     peach = Color(0xFF4A2D1B), peach2 = Color(0xFF33231A), cream = Color(0xFF3B281B), nav = Color(0xFF2B1E15),
     surface = Color(0xFF281B13), outline = Color(0xFF6B4F3D), outlineSoft = Color(0xFF4A372B),
-    divider = Color(0x66FFFFFF), danger = Color(0xFFFF7B80), scrim = Color(0x99000000),
-    blobA = Color(0x33FF7A33), blobB = Color(0x26FF7A33), blobC = Color(0x1FFF7A33), blobD = Color(0x26FF7A33),
-    blobE = Color(0xFF2A1A10),
+    divider = Color(0x1FFFFFFF), danger = Color(0xFFFF7B80), scrim = Color(0x99000000),
+    blobA = Color(0x26FF7A33), blobB = Color(0x1AFF7A33), blobC = Color(0x15FF7A33), blobD = Color(0x1AFF7A33),
+    blobE = Color(0xFF271910),
     shadow = Color(0xFF000000), checkBorder = Color(0xFF8A6D58), keyboard = Color(0xFF2B1E15),
 )
 

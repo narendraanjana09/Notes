@@ -108,11 +108,22 @@ actual fun platformShareImages(names: List<String>) {
     root.presentViewController(platform.UIKit.UIActivityViewController(items, null), animated = true, completion = null)
 }
 
-actual suspend fun loadStoredImage(name: String): ImageBitmap? = withContext(Dispatchers.Default) {
+actual suspend fun loadStoredImage(name: String, maxDim: Int): ImageBitmap? = withContext(Dispatchers.Default) {
     val data = NSData.dataWithContentsOfFile(imagesDir() + "/" + name) ?: return@withContext null
     val bytes = ByteArray(data.length.toInt())
     if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
-    runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
+    runCatching {
+        val img = org.jetbrains.skia.Image.makeFromEncoded(bytes)
+        val big = maxOf(img.width, img.height)
+        if (maxDim > 0 && big > maxDim * 2) {
+            // Thumbnail: draw the photo into a small surface so the grid never holds full-size pixels.
+            val k = maxDim.toFloat() / big
+            val w = maxOf(1, (img.width * k).toInt()); val h = maxOf(1, (img.height * k).toInt())
+            val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(w, h)
+            surface.canvas.drawImageRect(img, org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat()))
+            surface.makeImageSnapshot().toComposeImageBitmap()
+        } else img.toComposeImageBitmap()
+    }.getOrNull()
 }
 
 actual fun deleteStoredImage(name: String) {

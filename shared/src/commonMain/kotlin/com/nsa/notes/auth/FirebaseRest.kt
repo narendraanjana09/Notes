@@ -89,6 +89,15 @@ class FirebaseAuthRest(private val http: HttpClient) {
             setBody(idp("id_token=$appleIdToken&providerId=apple.com&nonce=$rawNonce"))
         }.orThrow().body()
 
+    /** Permanently deletes the Firebase Auth account the ID token belongs to. */
+    suspend fun deleteAccount(idToken: String) {
+        http.post("$base/accounts:delete") {
+            parameter("key", FirebaseConfig.API_KEY)
+            contentType(ContentType.Application.Json)
+            setBody("""{"idToken":"$idToken"}""")
+        }.orThrow()
+    }
+
     /** Exchanges a refresh token for a fresh ID token, or null if the session is no longer valid. */
     suspend fun refresh(refreshToken: String): Pair<String, String>? {
         val resp = http.post("https://securetoken.googleapis.com/v1/token") {
@@ -112,6 +121,14 @@ class RealtimeDbRest(private val http: HttpClient) {
         if (!resp.status.isSuccess()) throw FirebaseException("Database read failed (${resp.status.value}).")
         val el = appJson.parseToJsonElement(resp.bodyAsText())
         return if (el is JsonNull) null else el
+    }
+
+    /** Child keys under [path] without downloading their values. */
+    suspend fun keys(path: String, idToken: String): Set<String> {
+        val resp = http.get(url(path)) { parameter("auth", idToken); parameter("shallow", "true") }
+        if (!resp.status.isSuccess()) throw FirebaseException("Database read failed (${resp.status.value}).")
+        val el = appJson.parseToJsonElement(resp.bodyAsText())
+        return (el as? JsonObject)?.keys ?: emptySet()
     }
 
     suspend fun put(path: String, json: String, idToken: String) {

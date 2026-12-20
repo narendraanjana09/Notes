@@ -73,9 +73,21 @@ actual fun platformShareImages(names: List<String>) {
     ctx.startActivity(chooser)
 }
 
-actual suspend fun loadStoredImage(name: String): ImageBitmap? = withContext(Dispatchers.IO) {
+actual suspend fun loadStoredImage(name: String, maxDim: Int): ImageBitmap? = withContext(Dispatchers.IO) {
     val f = File(imagesDir(), name)
-    if (!f.exists()) null else runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull()
+    if (!f.exists()) return@withContext null
+    runCatching {
+        val opts = BitmapFactory.Options()
+        if (maxDim > 0) {
+            // Decode a thumbnail instead of the full photo: cuts memory and decode time on the grid.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, bounds)
+            var n = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (n * 2) >= maxDim) n *= 2
+            opts.inSampleSize = n
+        }
+        BitmapFactory.decodeFile(f.path, opts)?.asImageBitmap()
+    }.getOrNull()
 }
 
 actual fun deleteStoredImage(name: String) { File(imagesDir(), name).delete() }

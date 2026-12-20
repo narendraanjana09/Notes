@@ -182,7 +182,7 @@ fun ProfileScreen(
                         RowDivider()
                         SettingRow(Ico.Upload, "Import & export data", onData)
                         RowDivider()
-                        SettingRow(Ico.Trash, "Clear Data", onClearData)
+                        SettingRow(Ico.Trash, "Delete account & data", onClearData)
                     }
                 }
                 Column(Modifier.padding(top = 20.dp).enterIn(400)) {
@@ -320,7 +320,7 @@ fun NotesSettingsScreen(settings: AppSettings, onBack: () -> Unit, onView: (View
                     }
                     Column(Modifier.padding(top = 20.dp)) {
                         SectionTitle("Danger zone")
-                        Card(600) { SettingRow(Ico.Trash, "Delete all notes", onDangerZone, subtitle = "Permanently remove your notes", height = 64.dp) }
+                        Card(600) { SettingRow(Ico.Trash, "Delete account & data", onDangerZone, subtitle = "Permanently remove your account and notes", height = 64.dp) }
                     }
                 }
             }

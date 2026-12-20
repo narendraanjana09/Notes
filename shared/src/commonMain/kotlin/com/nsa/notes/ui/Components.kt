@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -185,9 +186,11 @@ fun Backdrop(modifier: Modifier = Modifier) {
     if (LocalSkipBackdrop.current) return
     val c = N.c
     val paths = remember { blobPaths.map { PathParser().parsePathString(it).toPath() } }
-    Canvas(modifier.fillMaxSize()) {
+    // Dark mode: the blobs sit on their own blurred layer so their edges dissolve into the background.
+    val blobMod = if (c.dark) Modifier.fillMaxSize().blur(20.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier.fillMaxSize()
+    Canvas(modifier.fillMaxSize()) { drawRect(c.bg) }
+    Canvas(blobMod) {
         val sx = size.width / 390f; val sy = size.height / 844f
-        drawRect(c.bg)
         scale(sx, sy, pivot = Offset.Zero) {
             drawRect(Brush.verticalGradient(listOf(c.blobE, c.bg.copy(alpha = 0f)), 0f, 460f), size = androidx.compose.ui.geometry.Size(390f, 460f))
             drawPath(paths[0], c.blobA); drawPath(paths[1], c.blobB); drawPath(paths[2], c.blobC); drawPath(paths[3], c.blobD)

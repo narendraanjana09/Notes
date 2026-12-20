@@ -19,6 +19,8 @@ coreKtx = "1.17.0"
 googleServices = "4.4.4"
 crashlyticsPlugin = "3.0.6"
 firebaseBom = "34.9.0"
+profileinstaller = "1.4.1"
+jankstats = "1.0.0-beta02"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -43,6 +45,8 @@ androidx-credentials = { module = "androidx.credentials:credentials", version.re
 androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+androidx-jankstats = { module = "androidx.metrics:metrics-performance", version.ref = "jankstats" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 
 [plugins]

@@ -67,8 +67,8 @@ class AppViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            repo.ensureDefaultFolders()
-            when (val r = c.migrator.migrateLocal(showMigrating).also { hideMigrating() }) {
+            Perf.trace("startup.ensureFolders") { repo.ensureDefaultFolders() }
+            when (val r = Perf.trace("startup.migrateLocal") { c.migrator.migrateLocal(showMigrating) }.also { hideMigrating() }) {
                 is MigrationResult.Migrated -> _messages.tryEmit("Moved ${r.notes} ${if (r.notes == 1) "note" else "notes"} from the old app")
                 is MigrationResult.Failed -> _messages.tryEmit("Couldn't bring your old notes across. They are safe; we'll try again next time.")
                 MigrationResult.NothingToMigrate -> {}
@@ -147,7 +147,25 @@ class AppViewModel : ViewModel() {
     fun markShared(id: Long) = viewModelScope.launch { repo.markShared(id) }
     fun duplicate(id: Long) = viewModelScope.launch { repo.duplicate(id)?.let { toast("Note duplicated") } }
     fun addFolder(name: String, style: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch { val id = repo.addFolder(name, style); onCreated(id) }
-    fun clearAllData(onDone: () -> Unit) = viewModelScope.launch { repo.clearAll(); c.auth.signOut(); prefs.setOnboardingDone(false); onDone() }
+    /** Deletes everything: the cloud copy (notes, pictures, legacy data), the account itself, and the local data. */
+    fun clearAllData(onDone: () -> Unit) = viewModelScope.launch {
+        _busy.value = true
+        try {
+            val session = runCatching { c.auth.freshIdToken() }.getOrNull()
+            if (session != null) {
+                val (uid, token) = session
+                try {
+                    listOf("NotesApp/v2/$uid", "NotesApp/images/$uid", "NotesApp/data/$uid", "NotesApp/users/$uid").forEach { c.cloud.delete(it, token) }
+                    c.auth.deleteAccount(token)
+                } catch (e: Exception) {
+                    CrashReporter.record("account deletion", e)
+                    toast("Couldn't delete your account. Check your connection and try again.")
+                    return@launch
+                }
+            }
+            repo.clearAll(); c.auth.signOut(); prefs.setOnboardingDone(false); onDone()
+        } finally { _busy.value = false }
+    }
 
     // ---- auth ----
     fun googleSignIn(onSuccess: () -> Unit) = launchAuth(onSuccess) { c.auth.signInWithGoogle() }

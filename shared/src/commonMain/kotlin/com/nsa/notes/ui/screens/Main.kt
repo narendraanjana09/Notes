@@ -282,9 +282,9 @@ private fun EmptyNotes(filtered: Boolean) {
                 val k = size.width / 220f
                 val orange = Color(0xFFED6A23); val peach = Color(0xFFFFB98A); val brown = Color(0xFF5A3420)
                 drawOval(Color(0xFFF5A465).copy(alpha = 0.3f - 0.08f * (dy / -10f)), Offset(46f * k, 168f * k), Size(128f * k, 16f * k))
-                drawCircle(Color(0xFFFFE3CB), 82f * k, Offset(110f * k, 96f * k))
+                drawCircle(if (c.dark) Color(0xFF3B281B) else Color(0xFFFFE3CB), 82f * k, Offset(110f * k, 96f * k))
                 rotate(-8f + tilt, Offset(110f * k, 96f * k)) {
-                    drawRoundRect(Color(0xFFFFF8F0), Offset(66f * k, 40f * k), Size(88f * k, 108f * k), androidx.compose.ui.geometry.CornerRadius(16f * k))
+                    drawRoundRect(if (c.dark) Color(0xFFEADCCD) else Color(0xFFFFF8F0), Offset(66f * k, 40f * k), Size(88f * k, 108f * k), androidx.compose.ui.geometry.CornerRadius(16f * k))
                     drawRoundRect(brown, Offset(66f * k, 40f * k), Size(88f * k, 108f * k), androidx.compose.ui.geometry.CornerRadius(16f * k), style = androidx.compose.ui.graphics.drawscope.Stroke(4f * k))
                     for ((y, x2) in listOf(70f to 138f, 90f to 138f, 110f to 114f))
                         drawLine(Color(0xFFD9A57E), Offset(82f * k, y * k), Offset(x2 * k, y * k), 4.5f * k, androidx.compose.ui.graphics.StrokeCap.Round)
@@ -413,7 +413,7 @@ private fun FolderTile(name: String, st: FolderStyle, count: Int, delay: Int, ic
     Box(
         Modifier.fadeUp(delay).fillMaxWidth().height(92.dp).clip(RoundedCornerShape(24.dp)).background(c.tone(st.bg)).pressable(onClick = onClick),
     ) {
-        Box(Modifier.align(Alignment.BottomEnd).offset(26.dp, 30.dp).size(96.dp).background(st.blob, CircleShape))
+        Box(Modifier.align(Alignment.BottomEnd).offset(26.dp, 30.dp).size(96.dp).background(if (c.dark) st.blob.copy(alpha = st.blob.alpha * 0.55f) else st.blob, CircleShape))
         Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp).defaultMin(28).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = if (c.dark) 0.14f else 0.7f)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             T(count.toString(), 12f, FontWeight.Normal, c.ink)
         }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,8 @@ import com.nsa.notes.ui.safeTop
 @Composable
 fun NoteImage(name: String, modifier: Modifier = Modifier, fixedHeight: Boolean = false) {
     val c = N.c
-    val bmp by produceState<ImageBitmap?>(null, name) { value = loadStoredImage(name) }
+    val rev by com.nsa.notes.data.ImageRevision.value.collectAsState()
+    val bmp by produceState<ImageBitmap?>(null, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, if (fixedHeight) 480 else 1200) }
     val shape = RoundedCornerShape(if (fixedHeight) 10.dp else 18.dp)
     val b = bmp
     if (b != null) {
@@ -278,7 +280,8 @@ fun ImageViewer(names: List<String>, start: Int, onClose: () -> Unit, toast: (St
 
 @Composable
 private fun ZoomImage(name: String, active: Boolean, scale: Float, onScale: (Float) -> Unit) {
-    val bmp by produceState<ImageBitmap?>(null, name) { value = loadStoredImage(name) }
+    val rev by com.nsa.notes.data.ImageRevision.value.collectAsState()
+    val bmp by produceState<ImageBitmap?>(null, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, 0) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = androidx.compose.foundation.gestures.rememberTransformableState { zoom, pan, _ ->
         if (active) { val s = (scale * zoom).coerceIn(1f, 5f); onScale(s); offset = if (s <= 1f) Offset.Zero else offset + pan }

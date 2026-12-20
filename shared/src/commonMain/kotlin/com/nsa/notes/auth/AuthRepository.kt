@@ -35,6 +35,9 @@ class AuthRepository(private val rest: FirebaseAuthRest, private val prefs: Pref
 
     suspend fun signOut() = prefs.clearUser()
 
+    /** Deletes the Firebase account itself (call after the cloud data is gone), then signs out locally. */
+    suspend fun deleteAccount(idToken: String) { rest.deleteAccount(idToken); prefs.clearUser() }
+
     private suspend fun runCatchingAuth(block: suspend () -> AuthResponse): AuthOutcome =
         try { block().persist() } catch (e: FirebaseException) { com.nsa.notes.CrashReporter.record("firebase sign-in", e); AuthOutcome.Error(e.message ?: "Couldn't sign you in. Please try again.") }
         catch (e: Exception) { AuthOutcome.Error("Network error. Check your connection and try again.") }

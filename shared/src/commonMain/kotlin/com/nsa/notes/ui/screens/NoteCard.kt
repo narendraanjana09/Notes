@@ -98,7 +98,7 @@ fun NoteCard(
     val shape = RoundedCornerShape(24.dp)
     val accent = c.toneAccent(style.accent)
     val blocks = androidx.compose.runtime.remember(note.body) { NoteBody.parse(note.body) }
-    val checks = blocks.filterIsInstance<Block.Check>()
+    val checks = androidx.compose.runtime.remember(blocks) { blocks.filterIsInstance<Block.Check>() }
     Column(
         modifier.fadeUp(delayMs = 250 + (index.coerceAtMost(8)) * 50, durationMs = 600).clip(shape).background(c.tone(style.bg))
             .pressable(onLongClick = if (actions != null) ({ menuOpen = true }) else onLongClick, onClick = onClick).padding(16.dp),
@@ -124,7 +124,7 @@ fun NoteCard(
                     checks.take(4).forEach { MiniCheck(it.text, it.done) }
                 }
             } else {
-                val preview = NoteBody.plain(note.body).lines().filter { it != "[Image]" && it != "[Drawing]" }.joinToString("\n").trim()
+                val preview = androidx.compose.runtime.remember(note.body) { NoteBody.plain(note.body).lines().filter { it != "[Image]" && it != "[Drawing]" }.joinToString("\n").trim() }
                 if (preview.isNotBlank()) T(preview, 13f, FontWeight.SemiBold, c.ink2, Modifier.padding(top = 8.dp), lineHeight = 1.45f, maxLines = 6)
             }
         }

@@ -1,0 +1,4 @@
+# Baseline profile: tells ART to AOT-compile the app's own code (startup, navigation, lists, editor) at install time.
+HSPLcom/nsa/notes/**->**(**)**
+HSPLcom/nsa/notes/**;-><init>(**)V
+Lcom/nsa/notes/**;

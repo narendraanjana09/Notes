@@ -181,6 +181,8 @@ private fun DrawScope.drawNode(n: Node, tint: Color, strokeWidth: Float, filledT
 
 private fun DrawScope.drawShape(n: Node, tint: Color, strokeWidth: Float, filledTint: Boolean, round: Boolean, parsed: Parsed) {
     val explicitPaint = n.fill != null && n.fill != "none" && n.fill != "currentColor" || (n.stroke != null && n.stroke != "none")
+    // Icons that hard-code the light-mode ink colour follow the tint instead, so they stay visible in dark mode.
+    fun ink(c: Color) = if (c.copy(alpha = 1f) == Color(0xFF2B1A10)) tint.copy(alpha = tint.alpha * c.alpha) else c
     // Fill
     val fillBrush: Brush? = when {
         n.fill == null -> if (filledTint && !explicitPaint) SolidColor(tint.copy(alpha = tint.alpha * n.opacity)) else null
@@ -191,11 +193,11 @@ private fun DrawScope.drawShape(n: Node, tint: Color, strokeWidth: Float, filled
             val b = boundsOf(n)
             g?.let { Brush.linearGradient(colors = it.stops.map { s -> s.second }, start = Offset(b.left + it.x1 * b.width, b.top + it.y1 * b.height), end = Offset(b.left + it.x2 * b.width, b.top + it.y2 * b.height)) }
         }
-        else -> SolidColor(SvgCache.parseColor(n.fill!!).let { it.copy(alpha = it.alpha * n.opacity) })
+        else -> SolidColor(ink(SvgCache.parseColor(n.fill!!)).let { it.copy(alpha = it.alpha * n.opacity) })
     }
     // Stroke: shapes with no explicit paint are stroked in the tint (the icon set is stroke based)
     val strokeColor: Color? = when {
-        n.stroke != null && n.stroke != "none" -> SvgCache.parseColor(n.stroke!!).let { it.copy(alpha = it.alpha * n.opacity) }
+        n.stroke != null && n.stroke != "none" -> ink(SvgCache.parseColor(n.stroke!!)).let { it.copy(alpha = it.alpha * n.opacity) }
         n.stroke == null && (n.fill == null || n.fill == "none") -> tint
         else -> null
     }

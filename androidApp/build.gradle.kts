@@ -15,7 +15,7 @@ android {
         applicationId = "com.nsa.notes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
+        versionCode = 10
         versionName = "2.0.0"
     }
     // Upload key lives outside the repo; its path and passwords come from ~/.gradle/gradle.properties.
@@ -30,7 +30,11 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 + resource shrinking: smaller download, faster class loading and startup.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             signingConfigs.findByName("upload")?.let { signingConfig = it }
         }
         // Small, shrunk build for Firebase App Distribution tests. Signed with the debug key so it installs over the debug-signed old app.
@@ -54,4 +58,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.crashlytics)
+    // Installs the baseline profile (src/main/baseline-prof.txt + Compose's own) so the first launch is already AOT-compiled.
+    implementation(libs.androidx.profileinstaller)
+    // Reports slow/frozen frames, which are logged to Crashlytics and shown in Perfetto traces.
+    implementation(libs.androidx.jankstats)
 }
