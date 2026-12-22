@@ -129,6 +129,7 @@ fun style(
 @Composable
 fun NotesTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val dark = when (mode) { ThemeMode.Light -> false; ThemeMode.Dark -> true; ThemeMode.System -> isSystemInDarkTheme() }
+    androidx.compose.runtime.SideEffect { com.nsa.notes.data.platformSetSystemBarsDark(dark) }
     CompositionLocalProvider(
         LocalColors provides (if (dark) DarkColors else LightColors),
         LocalType provides rememberNotesType(),

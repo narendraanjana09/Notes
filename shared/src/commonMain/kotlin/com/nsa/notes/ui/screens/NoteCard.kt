@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -115,8 +116,18 @@ fun NoteCard(
         if (showPreview && !note.locked) {
             blocks.firstOrNull { it is Block.Image || it is Block.Drawing }?.let { b ->
                 Box(Modifier.padding(top = 10.dp)) {
-                    if (b is Block.Image) NoteImage(b.name, Modifier.fillMaxWidth().height(96.dp), fixedHeight = true)
+                    if (b is Block.Image) NoteImage(b.name, Modifier.fillMaxWidth().aspectRatio(330f / 233f), fixedHeight = true)
                     else if (b is Block.Drawing) DrawingView(b.data, radius = 10)
+                    val pictures = blocks.count { it is Block.Image }
+                    if (b is Block.Image && pictures > 1) {
+                        Row(
+                            Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SvgIcon(Ico.Image, size = 14.dp, tint = Color.White, strokeWidth = 2f)
+                            T(pictures.toString(), 12f, FontWeight.Bold, Color.White)
+                        }
+                    }
                 }
             }
             if (checks.isNotEmpty()) {

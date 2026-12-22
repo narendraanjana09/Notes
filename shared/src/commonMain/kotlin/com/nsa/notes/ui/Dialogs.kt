@@ -131,8 +131,8 @@ private fun Modifier.width(w: Dp): Modifier = this.then(Modifier.widthIn(min = w
 @Composable
 fun NewFolderDialog(visible: Boolean, onCreate: (String, String) -> Unit, onDismiss: () -> Unit) {
     val c = N.c
-    var name by remember(visible) { mutableStateOf("") }
-    var style by remember(visible) { mutableStateOf(FolderStyle.Personal.key) }
+    var name by androidx.compose.runtime.saveable.rememberSaveable(visible) { mutableStateOf("") }
+    var style by androidx.compose.runtime.saveable.rememberSaveable(visible) { mutableStateOf(FolderStyle.Personal.key) }
     var icon by remember(visible) { mutableStateOf(FolderStyle.Personal.icon) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(visible) { if (visible) { delay(250); runCatching { focus.requestFocus() } } }

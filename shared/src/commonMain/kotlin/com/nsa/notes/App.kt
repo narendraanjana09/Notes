@@ -13,10 +13,18 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import com.nsa.notes.ui.safeSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,10 +79,10 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val busy by vm.busy.collectAsState()
     val migrating by vm.migrating.collectAsState()
     val askSync by vm.askSync.collectAsState()
-    var toast by remember { mutableStateOf<String?>(null) }
-    var newFolder by remember { mutableStateOf(false) }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var toast by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var newFolder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var confirmSignOut by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var confirmClear by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val saveFile = com.nsa.notes.data.rememberFileExporter()
     val pickBackup = com.nsa.notes.data.rememberFileImporter { vm.importBackup(it) }
     val reminders = com.nsa.notes.data.rememberReminderController()
@@ -91,6 +99,8 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val doImport: () -> Unit = { pickBackup() }
     var prev by remember { mutableStateOf(nav.top) }
 
+    var detail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) { vm.messages.collect { toast = it; delay(2400); if (toast == it) toast = null } }
     PlatformBackHandler(enabled = nav.stack.size > 1) { nav.pop() }
 
@@ -100,6 +110,13 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val ad = com.nsa.notes.ui.Adaptive.of(maxWidth.value)
+        val wideNav = ad.cls != com.nsa.notes.ui.WindowClass.Compact
+        // iPhone Duo guidelines: bars go vertical on the side of the display (closed, or open in landscape), on the camera side;
+        // they stay horizontal when the inner display is open in portrait.
+        val (rawL, rawR) = com.nsa.notes.ui.rawSideInsets()
+        val sideBar = com.nsa.notes.data.platformUsesSideBar && !wideNav && maxOf(rawL, rawR) >= 56.dp
+        val barAtStart = sideBar && rawL > rawR + 20.dp
+        val barW = 60.dp
         val noteActions = androidx.compose.runtime.remember(vm) {
             com.nsa.notes.ui.screens.NoteActions(
                 pin = { vm.setPinned(it.id, !it.pinned) }, lock = { vm.setLocked(it.id, !it.locked) }, duplicate = { vm.duplicate(it.id) },
@@ -107,7 +124,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                 delete = { vm.trashNote(it.id) },
             )
         }
-        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalAdaptive provides ad, com.nsa.notes.ui.screens.LocalNoteActions provides noteActions) {
+        androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalBottomNav provides !(sideBar || wideNav), com.nsa.notes.ui.LocalAdaptive provides ad, com.nsa.notes.ui.screens.LocalNoteActions provides noteActions) {
         AnimatedContent(
             targetState = top, label = "nav", modifier = Modifier.fillMaxSize().background(N.c.bg),
             transitionSpec = {
@@ -143,18 +160,39 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             if (!fullBleed) com.nsa.notes.ui.Backdrop()
             androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalSkipBackdrop provides !fullBleed) {
-            Box(if (fullBleed) Modifier.fillMaxSize() else Modifier.widthIn(max = if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/")) ad.listWidth else ad.formWidth).fillMaxSize()) {
+            Box(if (fullBleed) Modifier.fillMaxSize() else (if (sideBar && route in Tabs) Modifier.padding(start = if (barAtStart) maxOf(rawL, barW + 20.dp) else rawL, end = if (barAtStart) rawR else maxOf(rawR, barW + 20.dp)) else (if (wideNav) Modifier.padding(start = rawL, end = rawR) else Modifier.safeSides()).padding(end = if (wideNav && route in Tabs) 76.dp else 0.dp)).widthIn(max = if (route == "home" && wideNav) 1400.dp else if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/") || route.startsWith("editor/")) ad.listWidth else ad.formWidth).fillMaxSize()) {
                 when {
                     route == "intro" -> IntroScreen { if (s.onboardingDone) nav.reset("home") else nav.reset("splash") }
                     route == "splash" -> SplashScreen({ nav.push("onboarding") }, { nav.reset("welcome") })
                     route == "onboarding" -> OrganiseScreen { nav.push("welcome") }
                     route == "welcome" -> WelcomeScreen(busy, { if (!nav.pop()) nav.reset("splash") }, { vm.googleSignIn(afterAuth) }, { vm.appleSignIn(afterAuth) }, { enterHome() }, showSkip = !s.onboardingDone)
+                    route == "home" && wideNav -> {
+                        // Large windows: notes list on the left, the open note on the right (list-detail).
+                        val firstId = notes.firstOrNull { !it.locked }?.id
+                        val sel = detail ?: firstId?.toString()
+                                                Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(0.45f).fillMaxHeight()) {
+                                androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.screens.LocalListPane provides true) { HomeScreen(notes, folders, s, { detail = it.toString() }, { f -> detail = if (f != null) "new/$f" else "new" }) }
+                            }
+                            Box(Modifier.weight(0.55f).fillMaxHeight()) {
+                                if (sel == null) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.nsa.notes.ui.T("Select a note to read it here", 15f, androidx.compose.ui.text.font.FontWeight.SemiBold, N.c.ink2) }
+                                else androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.screens.LocalEditorEmbedded provides true) { androidx.compose.runtime.key(sel) {
+                                    val parts = sel.split("/")
+                                    EditorScreen(
+                                        parts[0].toLongOrNull(), parts.getOrNull(1)?.toLongOrNull(), folders, { detail = null }, vm::loadNote, vm::saveNote,
+                                        { vm.trashNote(it); detail = null }, vm::duplicate, vm::markShared, { vm.toast(it) }, { nid -> vm.exportBackup(nid) { b -> saveFile("note-$nid-${com.nsa.notes.data.dateStamp()}.zip", b) } },
+                                        { n, st, cb -> vm.addFolder(n, st, cb) },
+                                    )
+                                } }
+                            }
+                        }
+                    }
                     route == "home" -> HomeScreen(notes, folders, s, { nav.push("editor/$it") }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") })
                     route == "folders" -> FoldersScreen(folders, notes, trash.size, { nav.push(it) }, { newFolder = true })
                     route == "profile" -> ProfileScreen(
                         s, { nav.push("editprofile") }, { nav.push("settings") }, { nav.push("about") }, { nav.push("welcome") }, { confirmSignOut = true },
                         vm::setTheme, setNotif, vm::setAutoSync, { confirmClear = true }, { nav.push("data") },
-                        { platformOpenUrl("mailto:support@notesapp.example") }, { platformOpenUrl("https://play.google.com/store/apps/details?id=com.nsa.notes") }, { vm.toast("Share link copied") },
+                        { platformOpenUrl("mailto:support@notesapp.example") }, { platformOpenUrl("https://play.google.com/store/apps/details?id=com.nsa.notes") }, { platformShareText("Check out Notes \u2014 a calm, private notes app.\nhttps://play.google.com/store/apps/details?id=com.nsa.notes") },
                     )
                     route == "editprofile" -> EditProfileScreen(s, { nav.pop() }, { vm.setUserName(it); vm.toast("Profile updated"); nav.pop() }, { vm.toast("Coming soon") })
                     route == "data" -> DataTransferScreen({ nav.pop() }, doExport, doImport, { vm.exportReadable { b -> saveFile("my-notes-data-${com.nsa.notes.data.dateStamp()}.zip", b) } })
@@ -186,7 +224,16 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             }
             }
         }
-        if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp.coerceAtMost(ad.listWidth)))
+        if (top in Tabs && sideBar) {
+            val strip = maxOf(if (barAtStart) rawL else rawR, barW + 20.dp)
+            val gap = (strip - barW) / 2
+            com.nsa.notes.ui.screens.RailNav(
+                top, { nav.switchTab(it) },
+                Modifier.align(if (barAtStart) Alignment.BottomStart else Alignment.BottomEnd).padding(start = if (barAtStart) gap else 0.dp, end = if (barAtStart) 0.dp else gap, bottom = 28.dp + navBottom()),
+                compact = true,
+            )
+        } else if (top in Tabs && wideNav) com.nsa.notes.ui.screens.RailNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.CenterEnd).padding(end = rawR + 10.dp), compact = true)
+        else if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).safeSides().widthIn(max = 560.dp.coerceAtMost(ad.listWidth)))
         Toast(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = (110 + 0).dp))
         com.nsa.notes.ui.MigrationDialog(migrating)
         com.nsa.notes.ui.AutoSyncSheet(askSync && !migrating, { vm.answerSync(true) }, { vm.answerSync(false) })

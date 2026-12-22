@@ -13,6 +13,12 @@ expect fun platformShareText(text: String)
 expect fun platformOpenUrl(url: String)
 expect val platformIsAndroid: Boolean
 
+/** Makes the system status / navigation bar icons dark on light themes and light on dark themes, following the app theme (not the phone's). */
+expect fun platformSetSystemBarsDark(dark: Boolean)
+
+/** True on iPhone-idiom devices, which put wide / closed-foldable navigation on a trailing vertical bar (iPhone Duo guidelines). */
+expect val platformUsesSideBar: Boolean
+
 /** A note as stored by v1 of the app (`notes_db` / `notes_table`). */
 data class LegacyNote(val id: Int, val title: String, val description: String, val timeStamp: String?)
 

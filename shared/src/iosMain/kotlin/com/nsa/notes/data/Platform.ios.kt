@@ -41,7 +41,7 @@ actual fun platformDataStore(): DataStore<Preferences> = dataStore
     ).also { dataStore = it }
 
 actual fun platformShareText(text: String) {
-    val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+    val root = activeRootViewController() ?: return
     root.presentViewController(UIActivityViewController(listOf(text), null), animated = true, completion = null)
 }
 
@@ -51,10 +51,21 @@ actual fun platformOpenUrl(url: String) {
 
 actual val platformIsAndroid: Boolean = false
 
+actual fun platformSetSystemBarsDark(dark: Boolean) { /* iOS picks the status bar style from the interface style automatically. */ }
+actual val platformUsesSideBar: Boolean = platform.UIKit.UIDevice.currentDevice.userInterfaceIdiom == platform.UIKit.UIUserInterfaceIdiomPhone
+
 /** iOS never shipped v1, so there is never anything to migrate. */
 actual class LegacyLocalSource actual constructor() {
     actual fun hasLegacyData(): Boolean = false
     actual fun readNotes(): List<LegacyNote> = emptyList()
     actual fun readPrefs(): LegacyPrefs = LegacyPrefs("", "", "")
     actual fun deleteAll() {}
+}
+
+/** Root view controller of the foreground scene's key window (correct with several windows / resizable scenes). */
+internal fun activeRootViewController(): platform.UIKit.UIViewController? {
+    val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<platform.UIKit.UIWindowScene>()
+    val scene = scenes.firstOrNull { it.activationState == platform.UIKit.UISceneActivationStateForegroundActive } ?: scenes.firstOrNull()
+    val window = scene?.windows?.filterIsInstance<platform.UIKit.UIWindow>()?.let { w -> w.firstOrNull { it.isKeyWindow() } ?: w.firstOrNull() }
+    return window?.rootViewController
 }

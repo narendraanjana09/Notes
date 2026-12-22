@@ -76,7 +76,7 @@ fun NoteImage(name: String, modifier: Modifier = Modifier, fixedHeight: Boolean 
     val c = N.c
     val rev by com.nsa.notes.data.ImageRevision.value.collectAsState()
     val bmp by produceState<ImageBitmap?>(null, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, if (fixedHeight) 480 else 1200) }
-    val shape = RoundedCornerShape(if (fixedHeight) 10.dp else 18.dp)
+    val shape = RoundedCornerShape(if (fixedHeight) 14.dp else 18.dp)
     val b = bmp
     if (b != null) {
         Image(
@@ -152,15 +152,15 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
     val redo = remember { mutableStateListOf<Stroke>() }
     var current by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
     var color by remember { mutableStateOf(PenColors[0]) }
-    var width by remember { mutableStateOf(6) }
+    var width by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(6) }
     var canvasH by remember { mutableStateOf(drawingHeight(strokes.toList()).coerceIn(Strokes.H, MaxDrawH)) }
     val custom = remember { mutableStateListOf<Long>() }
-    var picker by remember { mutableStateOf(false) }
-    var hue by remember { mutableStateOf(0.06f) }
-    var sat by remember { mutableStateOf(0.85f) }
-    var bright by remember { mutableStateOf(0.93f) }
+    var picker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var hue by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.06f) }
+    var sat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.85f) }
+    var bright by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.93f) }
     val pickedColor = Color.hsv(hue * 360f, sat, bright)
-    Box(Modifier.fillMaxSize().background(c.bg).pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = safeTop(36.dp), bottom = 20.dp + navBottom())) {
             Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).pressable(onClick = onCancel).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Close, size = 22.dp, tint = c.ink, strokeWidth = 2.2f) }
@@ -257,7 +257,7 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
 fun ImageViewer(names: List<String>, start: Int, onClose: () -> Unit, toast: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(start.coerceIn(0, (names.size - 1).coerceAtLeast(0))) { names.size }
-    var scale by remember { mutableStateOf(1f) }
+    var scale by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(1f) }
     androidx.compose.runtime.LaunchedEffect(pager.currentPage) { scale = 1f }
     Box(Modifier.fillMaxSize().background(Color(0xFF120A05)).pressable(scaleDown = 1f) {}) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = scale <= 1.01f) { page ->

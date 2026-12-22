@@ -105,14 +105,14 @@ fun IntroScreen(onDone: () -> Unit) {
     }
     Box(
         Modifier.fillMaxSize().background(
-            if (c.dark) Brush.verticalGradient(listOf(Color(0xFF241309), Color(0xFF3A2112)))
+            if (c.dark) Brush.verticalGradient(0f to Color(0xFF120A05), 0.45f to Color(0xFF2E170B), 0.75f to Color(0xFF4A2410), 1f to Color(0xFF1A0E07))
             else Brush.verticalGradient(listOf(Color(0xFFFFF3E6), Color(0xFFFFE0C7), Color(0xFFFFD2AE))),
         ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.size(420.dp).graphicsLayer { alpha = glow.value * (1f - exit.value); scaleX = 0.6f + 0.4f * glow.value; scaleY = 0.6f + 0.4f * glow.value }
-                .background(Brush.radialGradient(listOf(Color(0x66FFB074), Color(0x00FFB074))), CircleShape),
+                .background(Brush.radialGradient(listOf(if (c.dark) Color(0x80FF7A33) else Color(0x66FFB074), Color(0x00FFB074))), CircleShape),
         )
         Column(Modifier.graphicsLayer { alpha = 1f - exit.value; scaleX = 1f + 0.06f * exit.value; scaleY = 1f + 0.06f * exit.value }, horizontalAlignment = Alignment.CenterHorizontally) {
             BrandMark(Modifier.size(112.dp).graphicsLayer { scaleX = logo.value; scaleY = logo.value; rotationZ = tilt.value; alpha = (logo.value * 2f).coerceIn(0f, 1f) })
@@ -123,12 +123,12 @@ fun IntroScreen(onDone: () -> Unit) {
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             val m = { a: Animatable<Float, *> -> Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 16f } }
-            T("Designed", 13f, FontWeight.Medium, c.muted, m(credit1), letterSpacing = 0.6f, family = N.t.poppins)
-            T("by", 13f, FontWeight.Medium, c.muted, m(credit2), letterSpacing = 0.6f, family = N.t.poppins)
+            T("Designed", 13f, FontWeight.Medium, if (c.dark) Color(0xFFD3B9A6) else c.muted, m(credit1), letterSpacing = 0.6f, family = N.t.poppins)
+            T("by", 13f, FontWeight.Medium, if (c.dark) Color(0xFFD3B9A6) else c.muted, m(credit2), letterSpacing = 0.6f, family = N.t.poppins)
             val shine = remember { Animatable(0f) }
             LaunchedEffect(Unit) { delay(500); shine.animateTo(1f, tween(800, easing = androidx.compose.animation.core.LinearEasing)) }
             val p = shine.value
-            val base = if (c.dark) c.peach else Color(0xFFB9560F)
+            val base = if (c.dark) Color(0xFFFFB98A) else Color(0xFFB9560F)
             val x = -160f + 520f * p
             androidx.compose.foundation.text.BasicText(
                 "Nikita Aanjna",

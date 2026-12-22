@@ -49,6 +49,14 @@ actual fun platformOpenUrl(url: String) {
 
 actual val platformIsAndroid: Boolean = true
 
+actual fun platformSetSystemBarsDark(dark: Boolean) {
+    val w = AndroidContext.activity?.window ?: return
+    val ctl = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
+    ctl.isAppearanceLightStatusBars = !dark
+    ctl.isAppearanceLightNavigationBars = !dark
+}
+actual val platformUsesSideBar: Boolean = false
+
 /** v1 stored notes in Room database `notes_db`, table `notes_table`, and flags in SharedPreferences "Notes". */
 actual class LegacyLocalSource actual constructor() {
     private val ctx: Context get() = AndroidContext.app

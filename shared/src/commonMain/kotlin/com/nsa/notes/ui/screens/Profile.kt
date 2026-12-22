@@ -144,7 +144,7 @@ fun ProfileScreen(
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = safeTop(36.dp), bottom = 130.dp + navBottom())) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = safeTop(36.dp), bottom = (if (com.nsa.notes.ui.LocalBottomNav.current) 130.dp else 40.dp) + navBottom())) {
                 Column(Modifier.enterIn(0)) {
                     T("Your Account", 15f, FontWeight.Normal, c.ink2, lineHeight = 1.33f)
                     Display("Profile", 38f, c.ink, lineHeight = 1.1f)

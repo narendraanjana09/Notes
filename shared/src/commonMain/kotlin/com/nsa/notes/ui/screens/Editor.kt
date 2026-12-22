@@ -219,6 +219,9 @@ private fun List<Line>.serialize(): String = NoteBody.serialize(map { it.toBlock
  * Edits autosave silently.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** True when the editor sits in the detail pane of a list-detail layout (no back button needed). */
+val LocalEditorEmbedded = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 fun EditorScreen(
     noteId: Long?, initialFolderId: Long?, folders: List<FolderEntity>, onClose: () -> Unit,
@@ -240,7 +243,7 @@ fun EditorScreen(
     var sharedAt by rememberSaveable { mutableLongStateOf(0L) }
     var legacyKey by rememberSaveable { mutableStateOf("") }
     var colorKey by rememberSaveable { mutableStateOf("") }
-    var colorSheet by remember { mutableStateOf(false) }
+    var colorSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var nextId by remember { mutableLongStateOf(1L) }
     val lines = remember { mutableStateListOf<Line>() }
     val undoStack = remember { mutableStateListOf<String>() }
@@ -253,16 +256,16 @@ fun EditorScreen(
     var focusedLine by remember { mutableLongStateOf(-1L) }
     var titleFocused by remember { mutableStateOf(false) }
     var focusRequest by remember { mutableLongStateOf(-1L) }
-    var menu by remember { mutableStateOf(false) }
-    var folderMenu by remember { mutableStateOf(false) }
-    var newFolderDialog by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var shareSheet by remember { mutableStateOf(false) }
-    var drawing by remember { mutableStateOf<Long?>(null) }   // null = closed, 0 = new drawing, else line id being edited
-    var elementMenu by remember { mutableStateOf<Long?>(null) }
-    var pendingRemove by remember { mutableStateOf<Long?>(null) }
+    var menu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var folderMenu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var newFolderDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var shareSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var drawing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }   // null = closed, 0 = new drawing, else line id being edited
+    var elementMenu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingRemove by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
-    var rearrange by remember { mutableStateOf(false) }
+    var rearrange by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val isNew = noteId == null
     val density = androidx.compose.ui.platform.LocalDensity.current
     val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
@@ -364,7 +367,7 @@ fun EditorScreen(
 
     fun indexOfFocused(): Int = lines.indexOfFirst { it.id == focusedLine }.let { if (it < 0) lines.lastIndex else it }
 
-    var styleMode by remember { mutableStateOf(false) }
+    var styleMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun selectionLine(): Triple<Line, Int, Int>? {
         val f = lines.firstOrNull { it.id == focusedLine } ?: return null
         val sel = f.value.selection
@@ -501,8 +504,8 @@ fun EditorScreen(
     val tops = remember { androidx.compose.runtime.mutableStateMapOf<Long, Float>() }
     val heights = remember { androidx.compose.runtime.mutableStateMapOf<Long, Float>() }
     var dragId by remember { mutableLongStateOf(-1L) }
-    var dragStartTop by remember { mutableStateOf(0f) }
-    var dragY by remember { mutableStateOf(0f) }
+    var dragStartTop by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0f) }
+    var dragY by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0f) }
     /** Rearrange works on blocks: a run of consecutive text lines is one text box; a divider, picture or drawing is its own block. */
     fun blockRanges(): List<IntRange> {
         val r = mutableListOf<IntRange>(); var i = 0
@@ -524,9 +527,9 @@ fun EditorScreen(
     val restGap = 24.dp + navBottom()
     val gap = restGap + (8.dp - restGap) * kbFrac
     androidx.compose.runtime.CompositionLocalProvider(LocalToolHint provides toast) {
-    Box(Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
         val tint by animateColorAsState(if (colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
-        Box(Modifier.fillMaxSize().background(tint))
+        Box(Modifier.fillMaxSize().let { if (LocalEditorEmbedded.current) it.padding(horizontal = 8.dp, vertical = 14.dp).clip(RoundedCornerShape(32.dp)) else it }.background(tint))
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding()) {
                 // top bar
@@ -537,7 +540,8 @@ fun EditorScreen(
                             Box(Modifier.size(38.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { SvgIcon(Ico.Check, size = 20.dp, tint = Color.White, strokeWidth = 3f) }
                         }
                     } else {
-                        Box(Modifier.offset((-8).dp).size(44.dp).pressable(onClick = ::close), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+                        if (LocalEditorEmbedded.current) Box(Modifier.size(44.dp))
+                        else Box(Modifier.offset((-8).dp).size(44.dp).pressable(onClick = ::close), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                         Box(Modifier.weight(1f))
                         Row(Modifier.offset(10.dp)) {
                             if (!imeVisible) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); shareSheet = true }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
@@ -551,10 +555,10 @@ fun EditorScreen(
                     Modifier.fillMaxSize().padding(top = safeTop(36.dp) + 64.dp - 4.dp, bottom = 96.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).fadeUp(100),
                 ) {
                     if (folder != null) Row(
-                        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !rearrange) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
+                        Modifier.height(40.dp).shadow(7.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !rearrange) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SvgIcon(Ico.Folder, size = 18.dp, tint = c.ink, strokeWidth = 2f)
+                        SvgIcon(FolderStyle.iconOf(folder.style), size = 18.dp, tint = c.ink, strokeWidth = 2f)
                         T(folder.name, 15f, FontWeight.Normal, c.ink)
                         SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
@@ -687,7 +691,7 @@ fun EditorScreen(
         )
         NoteMenu(
             folderMenu, safeTop(36.dp) + 56.dp,
-            folders.map { f -> MenuItem(Ico.Folder, f.name) { folderId = f.id; folderMenu = false } } +
+            folders.map { f -> MenuItem(FolderStyle.iconOf(f.style), f.name) { folderId = f.id; folderMenu = false } } +
                 MenuItem(Ico.FolderPlus, "New folder") { folderMenu = false; newFolderDialog = true },
             onDismiss = { folderMenu = false },
         )
@@ -886,7 +890,8 @@ private fun Toolbar(
     val c = N.c
     val shape = RoundedCornerShape(28.dp)
     val bg = tint?.copy(alpha = 0.55f)?.compositeOver(c.nav) ?: c.nav
-    val base = modifier.fillMaxWidth().height(52.dp)
+    // Hugs its buttons: full width on phones, capped on wide windows so the pill is never padded with empty space.
+    val base = modifier.widthIn(max = 500.dp).fillMaxWidth().height(52.dp)
         .background(bg, shape).border(BorderStroke(1.dp, if (c.dark) c.outlineSoft else Color(0xFFF3DFD0)), shape).clip(shape)
     BoxWithConstraints(base) {
         if (styleMode) {

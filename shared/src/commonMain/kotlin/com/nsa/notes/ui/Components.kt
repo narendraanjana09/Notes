@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -190,10 +191,19 @@ fun Backdrop(modifier: Modifier = Modifier) {
     val blobMod = if (c.dark) Modifier.fillMaxSize().blur(20.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier.fillMaxSize()
     Canvas(modifier.fillMaxSize()) { drawRect(c.bg) }
     Canvas(blobMod) {
+        // Uniform scale so the blobs keep their round shape on any window. Very wide windows draw the design twice (left and right edge)
+        // instead of stretching it.
         val sx = size.width / 390f; val sy = size.height / 844f
-        scale(sx, sy, pivot = Offset.Zero) {
-            drawRect(Brush.verticalGradient(listOf(c.blobE, c.bg.copy(alpha = 0f)), 0f, 460f), size = androidx.compose.ui.geometry.Size(390f, 460f))
-            drawPath(paths[0], c.blobA); drawPath(paths[1], c.blobB); drawPath(paths[2], c.blobC); drawPath(paths[3], c.blobD)
+        val s = if (sx <= sy * 1.3f) maxOf(sx, sy) else sy * 1.3f
+        val wide = 390f * s < size.width - 1f
+        drawRect(Brush.verticalGradient(listOf(c.blobE, c.bg.copy(alpha = 0f)), 0f, 460f * s), size = androidx.compose.ui.geometry.Size(size.width, 460f * s))
+        // Left-edge blobs hug the left edge and right-edge blobs the right edge, so nothing is cut off or stretched on wide windows.
+        withTransform({ scale(s, s, pivot = Offset.Zero) }) {
+            drawPath(paths[0], c.blobA); drawPath(paths[3], c.blobD)
+            if (!wide) { drawPath(paths[1], c.blobB); drawPath(paths[2], c.blobC) }
+        }
+        if (wide) withTransform({ translate(size.width - 390f * s, 0f); scale(s, s, pivot = Offset.Zero) }) {
+            drawPath(paths[1], c.blobB); drawPath(paths[2], c.blobC)
         }
     }
 }

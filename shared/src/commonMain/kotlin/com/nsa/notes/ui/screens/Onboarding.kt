@@ -69,6 +69,9 @@ import kotlinx.coroutines.delay
 private val Ink = Color(0xFF2B1A10)
 private val Cream = Color(0xFFFFF8F0)
 private val Orange = Color(0xFFED6A23)
+private val HeroGradientDark = Brush.verticalGradient(
+    0f to Color(0xFF4A2A18), 0.34f to Color(0xFF8A4620), 0.58f to Color(0xFFB4501C), 0.78f to Color(0xFF3F1F0E), 1f to Color(0xFF140B05),
+)
 private val HeroGradient = Brush.verticalGradient(
     0f to Color(0xFFFFD2A8), 0.34f to Color(0xFFF5A465), 0.58f to Color(0xFFED6A23), 0.78f to Color(0xFF7A3A14), 1f to Color(0xFF241309),
 )
@@ -79,18 +82,21 @@ private fun HeroBackground(blobsFlipped: Boolean, content: @Composable BoxScopeS
     val drift = rememberInfiniteTransition(label = "drift")
     val a by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse), "a")
     val b by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(12000, easing = FastOutSlowInEasing), RepeatMode.Reverse), "b")
-    Box(Modifier.fillMaxSize().background(HeroGradient)) {
+    val heroDark = N.c.dark
+    Box(Modifier.fillMaxSize().background(if (heroDark) HeroGradientDark else HeroGradient)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth; val h = maxHeight
-            val stageW = minOf(w, 480.dp)
-            val left = (w - stageW) / 2
+            val (il, ir) = com.nsa.notes.ui.sideInsets()
+            val avail = w - il - ir
+            val stageW = minOf(avail, 480.dp)
+            val left = il + (avail - stageW) / 2
             // Drifting blurred blobs
             val b1x = if (blobsFlipped) w - 130.dp else (-40).dp
             val b2x = if (blobsFlipped) (-40).dp else w - 170.dp
-            Box(Modifier.offset(b1x + 18.dp * a, 70.dp - 22.dp * a).size(170.dp).background(Brush.radialGradient(listOf(Color(0x66FFFFFF), Color(0x00FFFFFF))), CircleShape))
-            Box(Modifier.offset(b2x - 18.dp * b, 340.dp + 22.dp * b).size(200.dp).background(Brush.radialGradient(listOf(Color(0x70FFE2BE), Color(0x00FFE2BE))), CircleShape))
+            Box(Modifier.offset(b1x + 18.dp * a, 70.dp - 22.dp * a).size(170.dp).background(Brush.radialGradient(listOf(if (heroDark) Color(0x33FFC9A0) else Color(0x66FFFFFF), Color(0x00FFFFFF))), CircleShape))
+            Box(Modifier.offset(b2x - 18.dp * b, 340.dp + 22.dp * b).size(200.dp).background(Brush.radialGradient(listOf(if (heroDark) Color(0x40FF9A55) else Color(0x70FFE2BE), Color(0x00FFE2BE))), CircleShape))
             // Dark fade into the bottom text block
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(520.dp).background(Brush.verticalGradient(0f to Color(0x00241309), 0.6f to Color(0xFF241309))))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(520.dp).background(Brush.verticalGradient(0f to (if (heroDark) Color(0x00140B05) else Color(0x00241309)), 0.6f to (if (heroDark) Color(0xFF140B05) else Color(0xFF241309)))))
             // Content stage: design is 390 wide; wider screens centre it
             Box(Modifier.offset(left, 0.dp).width(stageW).fillMaxSize()) { BoxScopeStage(this, stageW, h).content() }
         }
@@ -152,17 +158,24 @@ fun SplashScreen(onNext: () -> Unit, onSkip: () -> Unit) {
     HeroBackground(blobsFlipped = false) {
         with(box) {
             // Skip
+            // Skip lines up with the content column (max 480dp) instead of the far screen edge on wide windows.
+            Box(Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxWidth()) {
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = (-14).dp, y = safeTop(28.dp)).defaultMinSize(72.dp, 44.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(Color(0x99FFF8F0)).pressable(onClick = onSkip).padding(horizontal = 18.dp),
+                    .clip(RoundedCornerShape(22.dp)).background(if (N.c.dark) Color(0x33FFE9D6) else Color(0x99FFF8F0)).pressable(onClick = onSkip).padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
-            ) { T("Skip", 15f, FontWeight.Bold, Ink) }
+            ) { T("Skip", 15f, FontWeight.Bold, if (N.c.dark) Color(0xFFFFE9D6) else Ink) }
+            }
 
             val dy = ((height - 844.dp) * 0.45f).coerceAtLeast(0.dp)
             // Back card (blurred, tilted)
+            // Short windows (landscape / half-open foldables): shrink the card group so it never sits on the heading.
+            val fit = ((height - 340.dp - com.nsa.notes.ui.navBottom()) / (98.dp + dy + 350.dp)).coerceIn(0.5f, 1f)
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = fit; scaleY = fit; transformOrigin = TransformOrigin(0.5f, 0f) }) {
             GroupFade(150, 700) {
-                TiltedCard(180.dp.coerceAtMost(width - 100.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp, Modifier.blur(3.dp))
+                TiltedCard((width - 226.dp).coerceIn(40.dp, 180.dp), 130.dp + dy, 210.dp, 280.dp, 11f, Color(0xFFFFE3CB).copy(alpha = 0.75f), 30.dp, Modifier.blur(3.dp))
                 FloatingNoteCard(Modifier.offset(62.dp, 98.dp + dy))
+            }
             }
             BottomCopy(
                 title = "Every idea starts\nwith a note", body = "Write it down in seconds and pin what matters, so nothing slips away.", width = width,
@@ -215,7 +228,7 @@ private fun FloatingNoteCard(modifier: Modifier) {
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 LineBar(1f, 900, Color(0xFFF0CBB0)); LineBar(0.88f, 1200, Color(0xFFF0CBB0)); LineBar(0.94f, 1500, Color(0xFFF0CBB0)); LineBar(0.6f, 1800, Color(0xFFF0CBB0))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LineBar(0.36f, 2100, Orange, Modifier.width(262.dp - 48.dp).let { it })
+                    LineBar(1f, 2100, Orange, Modifier.width((262.dp - 48.dp) * 0.36f))
                     Caret(2800)
                 }
             }
@@ -339,9 +352,12 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val stageW = minOf(maxWidth, 480.dp)
+            val (il, ir) = com.nsa.notes.ui.sideInsets()
+            val availW = maxWidth - il - ir
+            val stageW = minOf(availW, 480.dp)
+            val stageLeft = il + (availW - stageW) / 2
             val dy = ((maxHeight - 844.dp) * 0.3f).coerceAtLeast(0.dp) + (safeTop(28.dp) - 28.dp).coerceAtLeast(0.dp) * 0.6f
-            Box(Modifier.align(Alignment.TopCenter).width(stageW).fillMaxSize()) {
+            Box(Modifier.align(Alignment.TopStart).offset(stageLeft).width(stageW).fillMaxSize()) {
                 IconButton(Ico.BackBold, onBack, Modifier.offset(16.dp, safeTop(28.dp)), 44.dp, 22.dp, c.ink, 2.6f, if (c.dark) c.peach else Color(0xFFF6E7D8))
                 if (showSkip) Box(Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = safeTop(28.dp)).height(44.dp).clip(RoundedCornerShape(22.dp)).pressable(onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     T("Skip", 15f, FontWeight.Bold, c.accentDark)
@@ -353,29 +369,50 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
                 // Illustration: two tinted cards behind a white sample note
                 val spread = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { delay(500); spread.animateTo(1f, tween(900, easing = SpringyOut)) }
+                // Short windows: shrink the illustration into the gap between the heading and the buttons.
+                val boxH = this@BoxWithConstraints.maxHeight
+                val gap = boxH - 230.dp - com.nsa.notes.ui.navBottom() - (262.dp + dy)
+                val fit = (gap / 250.dp).coerceIn(0.45f, 1f)
+                val pivotY = (308.dp + dy) / boxH
+                Box(Modifier.fillMaxSize().graphicsLayer { scaleX = fit; scaleY = fit; transformOrigin = TransformOrigin(0.5f, pivotY); if (fit < 1f) translationY = -46.dp.toPx() * (1f - fit) / 0.55f }) {
                 GroupFade(150, 600) {
                     TiltedCard(150.dp, 312.dp + dy, 170.dp, 228.dp, 4f, Color(0xFFF5A465), 26.dp, Modifier, { spread.value })
                     TiltedCard(69.dp, 308.dp + dy, 170.dp, 228.dp, -4f, Color(0xFFFFE3CB), 26.dp, Modifier, { spread.value })
                     WelcomeCard(Modifier.offset(96.dp, 318.dp + dy))
                 }
+                }
                 var active by remember { androidx.compose.runtime.mutableStateOf("") }
                 LaunchedEffect(busy) { if (!busy) active = "" }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp + com.nsa.notes.ui.navBottom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlineButton({ if (!busy) { active = "google"; onGoogle() } }, Modifier.fadeUp(600, 600), 60.dp) {
-                        if (busy && active == "google") T("Signing in…", 17f, FontWeight.Bold, c.ink) else {
-                            SvgIcon(Ico.Google, size = 22.dp, strokeWidth = 0f); Box(Modifier.width(12.dp)); T("Continue with Google", 17f, FontWeight.Bold, c.ink)
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp + com.nsa.notes.ui.navBottom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // The two sign-in buttons sit side by side as a 2-column grid; narrow screens use the short labels.
+                    val twoUp = com.nsa.notes.auth.AppleSignIn.available
+                    val longLabels = stageW >= 480.dp
+                    val fs = if (twoUp && longLabels) 15f else 17f
+                    val googleBtn: @Composable (Modifier) -> Unit = { m ->
+                        OutlineButton({ if (!busy) { active = "google"; onGoogle() } }, m.fadeUp(600, 600), 60.dp) {
+                            if (busy && active == "google") T("Signing in…", fs, FontWeight.Bold, c.ink) else {
+                                SvgIcon(Ico.Google, size = 22.dp, strokeWidth = 0f); Box(Modifier.width(if (twoUp) 8.dp else 12.dp)); T(if (twoUp && !longLabels) "Google" else "Continue with Google", fs, FontWeight.Bold, c.ink, maxLines = 1)
+                            }
                         }
                     }
-                    if (com.nsa.notes.auth.AppleSignIn.available) Row(
-                        Modifier.fadeUp(650, 600).fillMaxWidth().height(60.dp).clip(CircleShape).background(if (c.dark) Color.White else Color.Black).pressable(onClick = { if (!busy) { active = "apple"; onApple() } }),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val fg = if (c.dark) Color.Black else Color.White
-                        if (busy && active == "apple") T("Signing in…", 17f, FontWeight.Bold, fg) else { AppleLogo(22.dp, fg); Box(Modifier.width(10.dp)); T("Continue with Apple", 17f, FontWeight.Bold, fg) }
+                    val appleBtn: @Composable (Modifier) -> Unit = { m ->
+                        Row(
+                            m.fadeUp(650, 600).fillMaxWidth().height(60.dp).clip(CircleShape).background(if (c.dark) Color.White else Color.Black).pressable(onClick = { if (!busy) { active = "apple"; onApple() } }),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val fg = if (c.dark) Color.Black else Color.White
+                            if (busy && active == "apple") T("Signing in…", fs, FontWeight.Bold, fg) else { AppleLogo(22.dp, fg); Box(Modifier.width(if (twoUp) 8.dp else 10.dp)); T(if (twoUp && !longLabels) "Apple" else "Continue with Apple", fs, FontWeight.Bold, fg, maxLines = 1) }
+                        }
+                    }
+                    if (twoUp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        googleBtn(Modifier.weight(1f)); appleBtn(Modifier.weight(1f))
+                    } else {
+                        googleBtn(Modifier)
+                        if (com.nsa.notes.auth.AppleSignIn.available) appleBtn(Modifier)
                     }
                     androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString {
                         append("By continuing you agree to our "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F))); append("Terms"); pop(); append(" and "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F))); append("Privacy Policy"); pop()
-                    }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 290.dp).padding(bottom = 8.dp).fadeUp(700, 600), style = com.nsa.notes.ui.style(N.t.jakarta, 12f, FontWeight.SemiBold, c.muted, lineHeight = 1.5f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 340.dp).padding(bottom = 8.dp).fadeUp(700, 600), style = com.nsa.notes.ui.style(N.t.jakarta, 12f, FontWeight.SemiBold, c.muted, lineHeight = 1.5f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                 }
             }
         }

@@ -67,7 +67,7 @@ private val keepAlive = mutableListOf<PhotoPickerDelegate>()
 @Composable
 actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit = remember {
     {
-        val root = UIApplication.sharedApplication.keyWindow?.rootViewController
+        val root = activeRootViewController()
         if (root != null) {
             val config = PHPickerConfiguration()
             config.selectionLimit = 10
@@ -102,7 +102,7 @@ actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispa
 }
 
 actual fun platformShareImages(names: List<String>) {
-    val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+    val root = activeRootViewController() ?: return
     val items = names.mapNotNull { UIImage.imageWithContentsOfFile(imagesDir() + "/" + it) }
     if (items.isEmpty()) return
     root.presentViewController(platform.UIKit.UIActivityViewController(items, null), animated = true, completion = null)
@@ -149,7 +149,7 @@ actual fun rememberFileExporter(): (name: String, bytes: ByteArray) -> Unit = re
     { name, bytes ->
         val path = platform.Foundation.NSTemporaryDirectory() + name
         bytes.toNSData().writeToFile(path, atomically = true)
-        val root = UIApplication.sharedApplication.keyWindow?.rootViewController
+        val root = activeRootViewController()
         root?.presentViewController(platform.UIKit.UIActivityViewController(listOf(NSURL.fileURLWithPath(path)), null), animated = true, completion = null)
     }
 }
@@ -171,7 +171,7 @@ private val docKeepAlive = mutableListOf<PickDocDelegate>()
 @Composable
 actual fun rememberFileImporter(onPicked: (ByteArray) -> Unit): () -> Unit = remember {
     {
-        val root = UIApplication.sharedApplication.keyWindow?.rootViewController
+        val root = activeRootViewController()
         if (root != null) {
             val picker = platform.UIKit.UIDocumentPickerViewController(forOpeningContentTypes = listOf(platform.UniformTypeIdentifiers.UTTypeZIP), asCopy = true)
             val d = PickDocDelegate { it?.let(onPicked) }
