@@ -169,16 +169,16 @@ private fun NavItem(route: String, label: String, icon: String, selected: Boolea
 }
 
 @Composable
-fun FabButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Int = 28, pulse: Boolean = false) {
+fun FabButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconSize: Int = 28, pulse: Boolean = false, size: Int = 64) {
     val c = N.c
-    Box(modifier.size(64.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(64.dp).pop(800, 600).drawBehind {
+            Modifier.size(size.dp).pop(800, 600).drawBehind {
                 // Same light layered glow as the bottom bar (renders identically on Android and iOS).
                 val steps = 8
                 for (i in steps downTo 1) {
                     val grow = i * 1.4.dp.toPx()
-                    drawCircle(Color(0xFF8A3E0E).copy(alpha = 0.016f * (1f - i / (steps + 2f)) * 2f), radius = size.minDimension / 2 + grow, center = center.copy(y = center.y + 3.dp.toPx()))
+                    drawCircle(Color(0xFF8A3E0E).copy(alpha = 0.016f * (1f - i / (steps + 2f)) * 2f), radius = this.size.minDimension / 2 + grow, center = center.copy(y = center.y + 3.dp.toPx()))
                 }
             }
                 .clip(CircleShape).background(c.accent).pressable(scaleDown = 0.9f, onClick = onClick).semantics { contentDescription = label },
@@ -242,11 +242,12 @@ fun sortNotes(list: List<NoteEntity>, mode: SortMode): List<NoteEntity> {
 @Composable
 fun HomeScreen(
     notes: List<NoteEntity>, folders: List<FolderEntity>, settings: AppSettings,
-    onOpenNote: (Long) -> Unit, onNewNote: (Long?) -> Unit,
+    onOpenNote: (Long) -> Unit, onNewNote: (Long?) -> Unit, showFab: Boolean = true, onFolderFilter: (Long?) -> Unit = {},
 ) {
     val c = N.c
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
+    androidx.compose.runtime.LaunchedEffect(filter) { onFolderFilter(filter.removePrefix("f:").toLongOrNull()) }   // a new note goes in the folder being shown
     val folderById = remember(folders) { folders.associateBy { it.id } }
     val visible = remember(notes, query, filter, settings.sortMode, folders) {
         val q = query.trim().lowercase()
@@ -328,7 +329,7 @@ fun HomeScreen(
                 }
             }
             if (com.nsa.notes.ui.LocalBottomNav.current) Box(Modifier.align(Alignment.BottomCenter)) { BottomFade(150) }
-            FabButton(Ico.Plus, "New note", { onNewNote(filter.removePrefix("f:").toLongOrNull()) }, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = com.nsa.notes.ui.fabBottomPad() + navBottom()), pulse = !hasAnyNotes && query.isEmpty())
+            if (showFab) FabButton(Ico.Plus, "New note", { onNewNote(filter.removePrefix("f:").toLongOrNull()) }, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = com.nsa.notes.ui.fabBottomPad() + navBottom()), pulse = !hasAnyNotes && query.isEmpty())
         }
     }
 }
@@ -446,7 +447,7 @@ fun NotesListScreen(
 
 @Composable
 fun FoldersScreen(
-    folders: List<FolderEntity>, notes: List<NoteEntity>, trashCount: Int, onOpenFolder: (String) -> Unit, onNewFolder: () -> Unit,
+    folders: List<FolderEntity>, notes: List<NoteEntity>, trashCount: Int, onOpenFolder: (String) -> Unit, onNewFolder: () -> Unit, showFab: Boolean = true,
 ) {
     val c = N.c
     var query by rememberSaveable { mutableStateOf("") }
@@ -493,7 +494,7 @@ fun FoldersScreen(
                 }
             }
             if (com.nsa.notes.ui.LocalBottomNav.current) Box(Modifier.align(Alignment.BottomCenter)) { BottomFade(110) }
-            FabButton(Ico.FolderPlus, "New folder", onNewFolder, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = com.nsa.notes.ui.fabBottomPad() + navBottom()), iconSize = 34)
+            if (showFab) FabButton(Ico.FolderPlus, "New folder", onNewFolder, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = com.nsa.notes.ui.fabBottomPad() + navBottom()), iconSize = 34)
         }
     }
 }

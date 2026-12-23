@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import com.nsa.notes.ui.safeSides
 import androidx.compose.foundation.layout.only
@@ -127,6 +128,9 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         }
         val barAtStart = (sideBar || stripRail) && rawL > rawR + 20.dp
         val barW = 60.dp
+        // Where the navigation is the icon-only rail, the add button sits right under it, 12dp apart. Too short a window has no room there.
+        val railFab = sideBar || (wideNav && maxHeight >= 340.dp)
+        var homeFolder by remember { mutableStateOf<Long?>(null) }
         val noteActions = androidx.compose.runtime.remember(vm) {
             com.nsa.notes.ui.screens.NoteActions(
                 pin = { vm.setPinned(it.id, !it.pinned) }, lock = { vm.setLocked(it.id, !it.locked) }, duplicate = { vm.duplicate(it.id) },
@@ -182,7 +186,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                         val sel = detail ?: firstId?.toString()
                                                 Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(0.45f).fillMaxHeight()) {
-                                androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.screens.LocalListPane provides true) { HomeScreen(notes, folders, s, { detail = it.toString() }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") }) }
+                                androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.screens.LocalListPane provides true) { HomeScreen(notes, folders, s, { detail = it.toString() }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") }, showFab = !railFab, onFolderFilter = { homeFolder = it }) }
                             }
                             Box(Modifier.weight(0.55f).fillMaxHeight()) {
                                 if (sel == null) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.nsa.notes.ui.T("Select a note to read it here", 15f, androidx.compose.ui.text.font.FontWeight.SemiBold, N.c.ink2) }
@@ -200,8 +204,8 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                             }
                         }
                     }
-                    route == "home" -> HomeScreen(notes, folders, s, { detail = it.toString(); nav.push("editor/$it") }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") })
-                    route == "folders" -> FoldersScreen(folders, notes, trash.size, { nav.push(it) }, { newFolder = true })
+                    route == "home" -> HomeScreen(notes, folders, s, { detail = it.toString(); nav.push("editor/$it") }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") }, showFab = !railFab, onFolderFilter = { homeFolder = it })
+                    route == "folders" -> FoldersScreen(folders, notes, trash.size, { nav.push(it) }, { newFolder = true }, showFab = !railFab)
                     route == "profile" -> ProfileScreen(
                         s, { nav.push("editprofile") }, { nav.push("settings") }, { nav.push("about") }, { nav.push("welcome") }, { confirmSignOut = true },
                         vm::setTheme, setNotif, vm::setAutoSync, { confirmClear = true }, { nav.push("data") },
@@ -243,11 +247,24 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             com.nsa.notes.ui.screens.RailNav(
                 top, { nav.switchTab(it) },
                 Modifier.align(if (stripRail) (if (barAtStart) Alignment.CenterStart else Alignment.CenterEnd) else if (barAtStart) Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = if (barAtStart) gap else 0.dp, end = if (barAtStart) 0.dp else gap, bottom = if (stripRail) 0.dp else 28.dp + navBottom()),
+                    .padding(start = if (barAtStart) gap else 0.dp, end = if (barAtStart) 0.dp else gap, bottom = if (stripRail) 0.dp else 28.dp + barW + 12.dp + navBottom()),   // room for the add button below, on every tab
                 compact = true,
             )
         } else if (top in Tabs && wideNav) com.nsa.notes.ui.screens.RailNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.CenterEnd).padding(end = rawR + 10.dp), compact = true)
         else if (top in Tabs) PillNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.BottomCenter).safeSides().widthIn(max = 560.dp.coerceAtMost(ad.listWidth)))
+        if (railFab && (top == "home" || top == "folders")) {
+            val gap = if (sideBar || stripRail) (maxOf(if (barAtStart) rawL else rawR, barW + 20.dp) - barW) / 2 else rawR + 10.dp
+            val home = top == "home"
+            com.nsa.notes.ui.screens.FabButton(
+                if (home) com.nsa.notes.ui.Ico.Plus else com.nsa.notes.ui.Ico.FolderPlus, if (home) "New note" else "New folder",
+                { if (home) nav.push(homeFolder?.let { "editor/new/$it" } ?: "editor/new") else newFolder = true },
+                // The rail is 180dp tall: centred in the window on wide screens, standing on this button on a closed foldable.
+                (if (sideBar) Modifier.align(if (barAtStart) Alignment.BottomStart else Alignment.BottomEnd).padding(bottom = 28.dp + navBottom())
+                else Modifier.align(if (barAtStart) Alignment.CenterStart else Alignment.CenterEnd).offset(y = 90.dp + 12.dp + barW / 2))
+                    .padding(start = if (barAtStart) gap else 0.dp, end = if (barAtStart) 0.dp else gap),
+                iconSize = if (home) 28 else 32, pulse = home && notes.isEmpty(), size = 60,
+            )
+        }
         androidx.compose.animation.AnimatedVisibility(picture != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             picture?.let { (names, at) -> com.nsa.notes.ui.screens.ImageViewer(names, at, { picture = null }, { vm.toast(it) }) }
         }
