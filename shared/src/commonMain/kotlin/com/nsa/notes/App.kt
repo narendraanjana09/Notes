@@ -115,7 +115,10 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         // they stay horizontal when the inner display is open in portrait.
         val (rawL, rawR) = com.nsa.notes.ui.rawSideInsets()
         val sideBar = com.nsa.notes.data.platformUsesSideBar && !wideNav && maxOf(rawL, rawR) >= 56.dp
-        val barAtStart = sideBar && rawL > rawR + 20.dp
+        // Open in landscape, the camera strip is on one side only (a rotated iPhone reports both sides equally, and its island sits
+        // where the rail would go). The rail then lives inside that strip, under the clock, instead of leaving the strip empty.
+        val stripRail = com.nsa.notes.data.platformUsesSideBar && wideNav && maxOf(rawL, rawR) >= 56.dp && (rawL > rawR + 20.dp || rawR > rawL + 20.dp)
+        val barAtStart = (sideBar || stripRail) && rawL > rawR + 20.dp
         val barW = 60.dp
         val noteActions = androidx.compose.runtime.remember(vm) {
             com.nsa.notes.ui.screens.NoteActions(
@@ -160,7 +163,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             if (!fullBleed) com.nsa.notes.ui.Backdrop()
             androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.LocalSkipBackdrop provides !fullBleed) {
-            Box(if (fullBleed) Modifier.fillMaxSize() else (if (sideBar && route in Tabs) Modifier.padding(start = if (barAtStart) maxOf(rawL, barW + 20.dp) else rawL, end = if (barAtStart) rawR else maxOf(rawR, barW + 20.dp)) else (if (wideNav) Modifier.padding(start = rawL, end = rawR) else Modifier.safeSides()).padding(end = if (wideNav && route in Tabs) 76.dp else 0.dp)).widthIn(max = if (route == "home" && wideNav) 1400.dp else if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/") || route.startsWith("editor/")) ad.listWidth else ad.formWidth).fillMaxSize()) {
+            Box(if (fullBleed) Modifier.fillMaxSize() else (if ((sideBar || stripRail) && route in Tabs) Modifier.padding(start = if (barAtStart) maxOf(rawL, barW + 20.dp) else rawL, end = if (barAtStart) rawR else maxOf(rawR, barW + 20.dp)) else (if (wideNav) Modifier.padding(start = rawL, end = rawR) else Modifier.safeSides()).padding(end = if (wideNav && route in Tabs) 76.dp else 0.dp)).widthIn(max = if (route == "home" && wideNav) 1400.dp else if (route == "home" || route == "folders" || route.startsWith("folder/") || route.startsWith("list/") || route.startsWith("editor/")) ad.listWidth else ad.formWidth).fillMaxSize()) {
                 when {
                     route == "intro" -> IntroScreen { if (s.onboardingDone) nav.reset("home") else nav.reset("splash") }
                     route == "splash" -> SplashScreen({ nav.push("onboarding") }, { nav.reset("welcome") })
@@ -224,12 +227,13 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
             }
             }
         }
-        if (top in Tabs && sideBar) {
+        if (top in Tabs && (sideBar || stripRail)) {
             val strip = maxOf(if (barAtStart) rawL else rawR, barW + 20.dp)
             val gap = (strip - barW) / 2
             com.nsa.notes.ui.screens.RailNav(
                 top, { nav.switchTab(it) },
-                Modifier.align(if (barAtStart) Alignment.BottomStart else Alignment.BottomEnd).padding(start = if (barAtStart) gap else 0.dp, end = if (barAtStart) 0.dp else gap, bottom = 28.dp + navBottom()),
+                Modifier.align(if (stripRail) (if (barAtStart) Alignment.CenterStart else Alignment.CenterEnd) else if (barAtStart) Alignment.BottomStart else Alignment.BottomEnd)
+                    .padding(start = if (barAtStart) gap else 0.dp, end = if (barAtStart) 0.dp else gap, bottom = if (stripRail) 0.dp else 28.dp + navBottom()),
                 compact = true,
             )
         } else if (top in Tabs && wideNav) com.nsa.notes.ui.screens.RailNav(top, { nav.switchTab(it) }, Modifier.align(Alignment.CenterEnd).padding(end = rawR + 10.dp), compact = true)

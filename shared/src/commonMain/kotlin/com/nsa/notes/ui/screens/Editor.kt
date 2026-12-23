@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -529,7 +530,13 @@ fun EditorScreen(
     androidx.compose.runtime.CompositionLocalProvider(LocalToolHint provides toast) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
         val tint by animateColorAsState(if (colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
-        Box(Modifier.fillMaxSize().let { if (LocalEditorEmbedded.current) it.padding(horizontal = 8.dp, vertical = 14.dp).clip(RoundedCornerShape(32.dp)) else it }.background(tint))
+        val embedded = LocalEditorEmbedded.current
+        val (insetL, insetR) = com.nsa.notes.ui.rawSideInsets()
+        Box(Modifier.fillMaxSize().let { if (embedded) it.padding(horizontal = 8.dp, vertical = 14.dp).clip(RoundedCornerShape(32.dp)) else it }.drawBehind {
+            // Full-screen notes colour the side safe areas too, so no differently coloured strip shows beside the page.
+            val l = if (embedded) 0f else insetL.toPx(); val r = if (embedded) 0f else insetR.toPx()
+            drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(-l, 0f), size = androidx.compose.ui.geometry.Size(size.width + l + r, size.height))
+        })
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding()) {
                 // top bar
