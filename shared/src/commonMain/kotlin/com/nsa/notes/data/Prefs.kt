@@ -14,6 +14,11 @@ enum class ThemeMode { Light, Dark, System }
 enum class ViewMode { Grid, List }
 enum class SortMode(val label: String) { LastEdited("Last edited"), Created("Date created"), Title("Title") }
 
+/** Capitalises the first letter of each part of a person's name ("narendra anjana" -> "Narendra Anjana"); other letters stay as typed. */
+fun capitalizeName(name: String): String = buildString {
+    name.forEachIndexed { i, ch -> append(if (i == 0 || name[i - 1].isWhitespace() || name[i - 1] == '-') ch.titlecaseChar() else ch) }
+}
+
 data class AppSettings(
     val onboardingDone: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.Light,
@@ -60,7 +65,7 @@ class Prefs(private val store: DataStore<Preferences>) {
             viewMode = p[K.viewMode]?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() } ?: ViewMode.Grid,
             sortMode = p[K.sortMode]?.let { runCatching { SortMode.valueOf(it) }.getOrNull() } ?: SortMode.LastEdited,
             showPreviews = p[K.showPreviews] ?: true,
-            userName = p[K.userName].orEmpty(),
+            userName = capitalizeName(p[K.userName].orEmpty()),
             userEmail = p[K.userEmail].orEmpty(),
             userUid = p[K.userUid].orEmpty(),
             signedIn = !p[K.userUid].isNullOrEmpty(),
