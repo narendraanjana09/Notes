@@ -282,7 +282,7 @@ fun HomeScreen(
                     Display("Your notes", 38f, c.ink, Modifier.padding(top = 2.dp).fadeUp(100, 700), 1.1f)
                 }
                 androidx.compose.runtime.LaunchedEffect(visible.isEmpty()) { if (visible.isEmpty()) headerOffset = 0f }   // an empty list can't be scrolled back down
-                SearchField(query, { query = it }, "Search notes", Modifier.padding(horizontal = LocalAdaptive.current.margin).padding(top = 24.dp))
+                SearchField(query, { query = it }, "Search notes", Modifier.padding(horizontal = LocalAdaptive.current.margin).padding(top = 14.dp))
                 val headerConn = remember {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                         override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
@@ -412,7 +412,7 @@ fun NotesListScreen(
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val cols = columnsFor(maxWidth.value, settings)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Column(Modifier.weight(1f)) {
                         T(subtitle, 13f, FontWeight.SemiBold, c.ink2)
@@ -464,7 +464,7 @@ fun FoldersScreen(
                     Column {
                         T("Organize your", 15f, FontWeight.SemiBold, c.ink2, Modifier.padding(top = 4.dp).fadeUp(100))
                         Display("Folders", 38f, c.ink, Modifier.fadeUp(50, 700), 1.1f)
-                        SearchField(query, { query = it }, "Search folders...", Modifier.padding(top = 24.dp, bottom = 12.dp))
+                        SearchField(query, { query = it }, "Search folders...", Modifier.padding(top = 14.dp, bottom = 12.dp))
                     }
                 }
                 items(shown.size, key = { "f${shown[it].id}" }) { i ->

@@ -170,8 +170,8 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit, o
     com.nsa.notes.PlatformBackHandler(true) { if (picker) picker = false else onDone(Strokes.encode(strokes.toList())) }   // back keeps the drawing, like notes do
     BoxWithConstraints(Modifier.fillMaxSize().pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
         val short = maxHeight < 520.dp   // a phone on its side: pens and sizes share one row to leave room for the canvas
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = safeTop(36.dp), bottom = 20.dp + navBottom())) {
-            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = com.nsa.notes.ui.barTop(), bottom = 20.dp + navBottom())) {
+            Row(Modifier.fillMaxWidth().height(com.nsa.notes.ui.EditorBar), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).pressable(onClick = onCancel).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Close, size = 22.dp, tint = c.ink, strokeWidth = 2.2f) }
                 Box(Modifier.weight(1f))
                 Box(Modifier.size(44.dp).pressable(enabled = strokes.isNotEmpty()) { redo.add(strokes.removeAt(strokes.lastIndex)) }.semantics { contentDescription = "Undo stroke" }, contentAlignment = Alignment.Center) {
@@ -275,7 +275,7 @@ fun ImageViewer(names: List<String>, start: Int, onClose: () -> Unit, toast: (St
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = scale <= 1.01f) { page ->
             ZoomImage(names[page], page == pager.currentPage, scale) { scale = it }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = safeTop(36.dp)).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = com.nsa.notes.ui.titleBarTop()).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x33FFFFFF)).pressable(scaleDown = 0.88f, onClick = onClose).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) {
                 SvgIcon(Ico.Close, size = 22.dp, tint = Color.White, strokeWidth = 2.4f)
             }

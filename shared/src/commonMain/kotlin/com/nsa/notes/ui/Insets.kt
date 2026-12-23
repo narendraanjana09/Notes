@@ -21,6 +21,25 @@ fun statusTop(): Dp = maxOf(WindowInsets.statusBars.asPaddingValues().calculateT
 @Composable
 fun safeTop(designTop: Dp): Dp = maxOf(designTop, statusTop() + 8.dp)
 
+/** Height of an icon-only top bar (editor, drawing page, About). Place it at [barTop]. */
+val EditorBar = 48.dp
+
+/**
+ * Where an icon-only top bar starts. The system's status-bar inset is taller than the clock and icons drawn in it, and
+ * the bar has 12dp of empty space above its icons, so starting right at the inset, as Scaffold does, leaves a wide gap.
+ * On tall status bars the bar overlaps a little of that empty strip; the icons themselves stay below the inset.
+ */
+@Composable
+fun barTop(): Dp {
+    val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return statusTop() - when { inset <= 0.dp -> 0.dp; inset <= 36.dp -> 2.dp; else -> 8.dp }
+}
+
+/** Where a top bar with a large title or filled buttons starts: just clear of the status bar, if there is one. */
+@Composable
+fun titleBarTop(): Dp =
+    if (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() > 0.dp) statusTop() + 8.dp else statusTop()
+
 @Composable
 fun navBottom(): Dp {
     val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

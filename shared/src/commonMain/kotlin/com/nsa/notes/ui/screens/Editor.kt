@@ -615,7 +615,7 @@ fun EditorScreen(
             val noteAlpha by androidx.compose.animation.core.animateFloatAsState(if (drawing != null) 0f else 1f, tween(160), label = "noteAlpha")
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().graphicsLayer { alpha = noteAlpha }) {
                 // top bar
-                Row(Modifier.zIndex(1f).padding(horizontal = 24.dp).padding(top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.zIndex(1f).padding(horizontal = 24.dp).padding(top = com.nsa.notes.ui.barTop()).height(com.nsa.notes.ui.EditorBar).fadeUp(50), verticalAlignment = Alignment.CenterVertically) {
                     if (rearrange) {
                         Box(Modifier.weight(1f))
                         Box(Modifier.offset(8.dp).size(44.dp).pressable { rearrange = false; flushHistory(); toast("Arrangement saved") }.semantics { contentDescription = "Save arrangement" }, contentAlignment = Alignment.Center) {
@@ -638,7 +638,7 @@ fun EditorScreen(
                 // `topSpace` and `barSpace` keep its first line, last line and the focused line clear of both.
                 val paneEdge = if (embedded) 14.dp else 0.dp
                 val noteScroll = rememberScrollState()
-                val topSpace = safeTop(36.dp) + 64.dp - 4.dp - paneEdge
+                val topSpace = com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - paneEdge
                 val barSpace = if (viewOnly) 24.dp else gap + 52.dp + 20.dp - paneEdge
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides clearOfBars(topSpace, barSpace)) {
                 Column(
@@ -654,7 +654,7 @@ fun EditorScreen(
                         if (!viewOnly) SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
                     // Title
-                    Box(Modifier.padding(top = 24.dp).fillMaxWidth()) {
+                    Box(Modifier.padding(top = 14.dp).fillMaxWidth()) {
                         if (title.isEmpty()) T(if (viewOnly) "Untitled" else "Title", 30f, FontWeight.Medium, Color(0xFFB8A090).let { if (c.dark) c.hint else it }, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
                         BasicTextField(
                             title, { title = it.replace("\n", "") }, enabled = !rearrange, readOnly = viewOnly, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
@@ -772,7 +772,7 @@ fun EditorScreen(
         }
         // Menus & dialogs
         NoteMenu(
-            menu, safeTop(36.dp) + 56.dp,
+            menu, com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - 2.dp,
             listOf(
                 MenuItem(Ico.Pin, if (pinned) "Unpin note" else "Pin note") { pinned = !pinned; menu = false; toast(if (pinned) "Note pinned" else "Note unpinned") },
                 MenuItem(Ico.Share, "Share") { menu = false; shareSheet = true },
@@ -782,7 +782,7 @@ fun EditorScreen(
             onDismiss = { menu = false },
         )
         NoteMenu(
-            folderMenu, safeTop(36.dp) + 56.dp,
+            folderMenu, com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - 2.dp,
             folders.map { f -> MenuItem(FolderStyle.iconOf(f.style), f.name) { folderId = f.id; folderMenu = false } } +
                 MenuItem(Ico.PlusIcon, "New folder") { folderMenu = false; newFolderDialog = true },
             onDismiss = { folderMenu = false },

@@ -150,7 +150,7 @@ fun ProfileScreen(
                     T("Your Account", 15f, FontWeight.Normal, c.ink2, lineHeight = 1.33f)
                     Display("Profile", 38f, c.ink, lineHeight = 1.1f)
                 }
-                Row(Modifier.padding(top = 20.dp).enterIn(80), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Row(Modifier.padding(top = 12.dp).enterIn(80), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Avatar(name.take(1).uppercase(), 80.dp, 32f, 4.dp)
                     Column(Modifier.weight(1f)) {
                         T(name, 16f, FontWeight.Medium, c.ink, family = N.t.poppins, letterSpacing = -0.5f, lineHeight = 1.2f, maxLines = 1)
@@ -249,7 +249,7 @@ fun EditProfileScreen(settings: AppSettings, onBack: () -> Unit, onSave: (String
 @Composable
 fun TopBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val c = N.c
-    Row(Modifier.padding(start = 24.dp, end = 24.dp, top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
         Display(title, 24f, c.ink, Modifier.weight(1f).padding(start = 8.dp), 1.1f, -1f)
         trailing?.invoke()
@@ -265,12 +265,12 @@ fun AboutScreen(onBack: () -> Unit, onWhatsNew: () -> Unit, onTerms: () -> Unit,
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                Box(Modifier.padding(start = 24.dp, end = 24.dp, top = safeTop(36.dp)).height(64.dp).fillMaxWidth().fadeUp(50), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.barTop()).height(com.nsa.notes.ui.EditorBar).fillMaxWidth().fadeUp(50), contentAlignment = Alignment.Center) {
                     Box(Modifier.align(Alignment.CenterStart).offset((-8).dp).size(44.dp).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Display("About Us", 22f, c.ink, lineHeight = 1.1f, letterSpacing = -0.5f)
                 }
                 val scroll = rememberScrollState()
-                Column(Modifier.fillMaxSize().fadeEdges(safeTop(36.dp) + 64.dp, 0.dp) { scroll.value }.verticalScroll(scroll).padding(top = safeTop(36.dp) + 64.dp + 28.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().fadeEdges(com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar, 0.dp) { scroll.value }.verticalScroll(scroll).padding(top = com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar + 28.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.fadeUp(150), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.pop(300, 600, 1.08f).size(96.dp)) { SvgImage(Ico.AppLogo, Modifier.fillMaxSize()) }
                         Display("Notes", 26f, c.ink, Modifier.padding(top = 16.dp), 1.1f, -0.6f)
@@ -300,7 +300,7 @@ fun NotesSettingsScreen(settings: AppSettings, onBack: () -> Unit, onView: (View
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Display("Settings", 32f, c.ink, lineHeight = 1.3f, letterSpacing = -1f)
                 }
@@ -341,7 +341,7 @@ fun DataTransferScreen(onBack: () -> Unit, onExport: () -> Unit, onImport: () ->
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Display("Import & export", 28f, c.ink, Modifier.weight(1f), 1.2f, -0.8f)
                 }
