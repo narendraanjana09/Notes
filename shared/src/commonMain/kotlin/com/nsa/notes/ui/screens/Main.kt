@@ -77,6 +77,7 @@ import com.nsa.notes.ui.Ico
 import com.nsa.notes.ui.N
 import com.nsa.notes.ui.SvgIcon
 import com.nsa.notes.ui.SvgImage
+import com.nsa.notes.ui.PageTitle
 import com.nsa.notes.ui.T
 import com.nsa.notes.ui.fadeUp
 import com.nsa.notes.ui.navBottom
@@ -278,8 +279,10 @@ fun HomeScreen(
                         }
                         .graphicsLayer { alpha = if (headerH == 0) 1f else (1f + headerOffset / headerH).coerceIn(0f, 1f) },
                 ) {
-                    T(todayHeader(), 15f, FontWeight.SemiBold, c.ink2, Modifier.fadeUp(50))
-                    Display("Your notes", 38f, c.ink, Modifier.padding(top = 2.dp).fadeUp(100, 700), 1.1f)
+                    PageTitle(
+                        label = { T(todayHeader(), 15f, FontWeight.SemiBold, c.ink2, Modifier.fadeUp(50)) },
+                        title = { Display("Your notes", 38f, c.ink, Modifier.fadeUp(100, 700), 1.1f) },
+                    )
                 }
                 androidx.compose.runtime.LaunchedEffect(visible.isEmpty()) { if (visible.isEmpty()) headerOffset = 0f }   // an empty list can't be scrolled back down
                 SearchField(query, { query = it }, "Search notes", Modifier.padding(horizontal = LocalAdaptive.current.margin).padding(top = 14.dp))
@@ -462,8 +465,11 @@ fun FoldersScreen(
             ) {
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column {
-                        T("Organize your", 15f, FontWeight.SemiBold, c.ink2, Modifier.padding(top = 4.dp).fadeUp(100))
-                        Display("Folders", 38f, c.ink, Modifier.fadeUp(50, 700), 1.1f)
+                        PageTitle(
+                            Modifier.padding(top = 4.dp),
+                            label = { T("Organize your", 15f, FontWeight.SemiBold, c.ink2, Modifier.fadeUp(100)) },
+                            title = { Display("Folders", 38f, c.ink, Modifier.fadeUp(50, 700), 1.1f) },
+                        )
                         SearchField(query, { query = it }, "Search folders...", Modifier.padding(top = 14.dp, bottom = 12.dp))
                     }
                 }

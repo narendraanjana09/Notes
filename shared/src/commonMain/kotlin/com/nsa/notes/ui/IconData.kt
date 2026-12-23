@@ -5,6 +5,7 @@ package com.nsa.notes.ui
 /** Ids of the design's icons. Each maps to an SVG body in [IconData]. */
 object Ico {
     const val DrawPen2 = "draw2"
+    const val Edit = "edit2"
     const val Marker = "marker2"
     const val Separator = "sep2"
     const val KeyboardHide = "kbhide"
@@ -99,6 +100,7 @@ class IconSvg(val viewBox: Float, val body: String)
 object IconData {
     val all: Map<String, IconSvg> = mapOf(
         "tag1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"></path><circle cx="7.5" cy="7.5" r="1.3" fill="#2B1A10"></circle>"""),
+        "edit2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M200 760h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817 313L290 840H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z" fill="currentColor"></path>"""),
         "draw2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M 240 840 q -45 0 -89 -22 t -71 -58 q 26 0 53 -20.5 t 27 -59.5 q 0 -50 35 -85 t 85 -35 q 50 0 85 35 t 35 85 q 0 66 -47 113 t -113 47 Z m 0 -80 q 33 0 56.5 -23.5 T 320 680 q 0 -17 -11.5 -28.5 T 280 640 q -17 0 -28.5 11.5 T 240 680 q 0 23 -5.5 42 T 220 758 q 5 2 10 2 h 10 Z m 230 -160 L 360 490 l 358 -358 q 11 -11 27.5 -11.5 T 774 132 l 54 54 q 12 12 12 28 t -12 28 L 470 600 Z m -190 80 Z" fill="currentColor"></path>"""),
         "marker2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>"""),
         "sep2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M4.5 12h15" stroke-width="3"></path>"""),

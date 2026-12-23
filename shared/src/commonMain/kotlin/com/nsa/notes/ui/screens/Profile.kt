@@ -50,6 +50,7 @@ import com.nsa.notes.ui.N
 import com.nsa.notes.ui.PrimaryButton
 import com.nsa.notes.ui.SpringyOut
 import com.nsa.notes.ui.SvgIcon
+import com.nsa.notes.ui.PageTitle
 import com.nsa.notes.ui.T
 import com.nsa.notes.ui.fadeUp
 import com.nsa.notes.ui.enterIn
@@ -146,10 +147,11 @@ fun ProfileScreen(
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val scroll = rememberScrollState()
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize().fadeEdges(com.nsa.notes.ui.statusTop() + 8.dp, 0.dp, 30.dp) { scroll.value }.verticalScroll(scroll).padding(horizontal = 24.dp).padding(top = safeTop(36.dp), bottom = (if (com.nsa.notes.ui.LocalBottomNav.current) 130.dp else 40.dp) + navBottom())) {
-                Column(Modifier.enterIn(0)) {
-                    T("Your Account", 15f, FontWeight.Normal, c.ink2, lineHeight = 1.33f)
-                    Display("Profile", 38f, c.ink, lineHeight = 1.1f)
-                }
+                PageTitle(
+                    Modifier.enterIn(0),
+                    label = { T("Your Account", 15f, FontWeight.Normal, c.ink2, lineHeight = 1.33f) },
+                    title = { Display("Profile", 38f, c.ink, lineHeight = 1.1f) },
+                )
                 Row(Modifier.padding(top = 12.dp).enterIn(80), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Avatar(name.take(1).uppercase(), 80.dp, 32f, 4.dp)
                     Column(Modifier.weight(1f)) {

@@ -627,7 +627,7 @@ fun EditorScreen(
                         Box(Modifier.weight(1f))
                         Row(Modifier.offset(10.dp)) {
                             if (!imeVisible) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); shareSheet = true }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
-                            if (viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); onEdit() }.semantics { contentDescription = "Edit note" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Pen, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                            if (viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); onEdit() }.semantics { contentDescription = "Edit note" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Edit, size = 24.dp, tint = c.ink) }
                             if (folder == null && !viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }.semantics { contentDescription = "Choose folder" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                             Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                         }

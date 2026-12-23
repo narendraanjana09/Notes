@@ -98,6 +98,25 @@ fun T(
 fun Display(text: String, size: Float = 38f, color: Color = N.c.ink, modifier: Modifier = Modifier, lineHeight: Float = 1.1f, letterSpacing: Float = -1.2f, align: TextAlign = TextAlign.Start) =
     T(text, size, FontWeight.Medium, color, modifier, N.t.poppins, letterSpacing, lineHeight, align)
 
+/**
+ * Small label over a big page title (Home, Folders, Profile). The title is placed from the text baselines, not from the line
+ * boxes, so the visible gap between the letters is the same 8dp on every page and platform whatever padding the fonts carry.
+ */
+@Composable
+fun PageTitle(modifier: Modifier = Modifier, label: @Composable () -> Unit, title: @Composable () -> Unit) =
+    androidx.compose.ui.layout.Layout({ label(); title() }, modifier) { m, cons ->
+        val loose = cons.copy(minWidth = 0, minHeight = 0)
+        val a = m[0].measure(loose); val b = m[1].measure(loose)
+        // descender of the 15sp label + 8dp + capital height of the 38sp title
+        val step = LabelDescent.sp.toPx() + 8.dp.toPx() + (TitleCap + TitleShift).sp.toPx()
+        val y = (a[androidx.compose.ui.layout.LastBaseline] + step - b[androidx.compose.ui.layout.FirstBaseline]).toInt().coerceAtLeast(0)
+        layout(maxOf(a.width, b.width, cons.minWidth), y + b.height) { a.place(0, 0); b.place(0, y) }
+    }
+private const val LabelDescent = 0.22f * 15f
+private const val TitleCap = 0.695f * 38f
+/** iOS draws a line this tight 2sp above the baseline it reports. */
+private val TitleShift = if (com.nsa.notes.data.platformIsAndroid) 0f else 2f
+
 // ---------- animation helpers ----------
 
 private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
