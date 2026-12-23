@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nsa.notes.data.Stroke
@@ -144,15 +147,19 @@ private fun GradientSlider(value: Float, colors: List<Color>, onChange: (Float) 
     }
 }
 
-/** Full-screen pen canvas. [onDone] receives the encoded strokes (empty string when everything was cleared). */
+/** Full-screen pen canvas. [onDone] receives the encoded strokes (empty string when everything was cleared); [onOpen] a way to read them while drawing. */
 @Composable
-fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
+fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit, onOpen: (() -> String) -> Unit = {}) {
     val c = N.c
-    val strokes = remember { mutableStateListOf<Stroke>().also { it.addAll(Strokes.decode(initial)) } }
+    // Saved, so an unfinished drawing survives rotating, unfolding or a theme change.
+    val strokes = androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.snapshots.SnapshotStateList<Stroke>, String>(
+        save = { Strokes.encode(it.toList()) }, restore = { s -> mutableStateListOf<Stroke>().also { it.addAll(Strokes.decode(s)) } },
+    )) { mutableStateListOf<Stroke>().also { it.addAll(Strokes.decode(initial)) } }
     val redo = remember { mutableStateListOf<Stroke>() }
+    LaunchedEffect(strokes) { onOpen { Strokes.encode(strokes.toList()) } }
     var current by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
-    var color by remember { mutableStateOf(PenColors[0]) }
-    var width by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(6) }
+    var color by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PenColors[0]) }
+    var width by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(8) }
     var canvasH by remember { mutableStateOf(drawingHeight(strokes.toList()).coerceIn(Strokes.H, MaxDrawH)) }
     val custom = remember { mutableStateListOf<Long>() }
     var picker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -160,7 +167,9 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
     var sat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.85f) }
     var bright by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.93f) }
     val pickedColor = Color.hsv(hue * 360f, sat, bright)
-    Box(Modifier.fillMaxSize().pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
+    com.nsa.notes.PlatformBackHandler(true) { if (picker) picker = false else onDone(Strokes.encode(strokes.toList())) }   // back keeps the drawing, like notes do
+    BoxWithConstraints(Modifier.fillMaxSize().pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
+        val short = maxHeight < 520.dp   // a phone on its side: pens and sizes share one row to leave room for the canvas
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 20.dp).padding(top = safeTop(36.dp), bottom = 20.dp + navBottom())) {
             Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).pressable(onClick = onCancel).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Close, size = 22.dp, tint = c.ink, strokeWidth = 2.2f) }
@@ -179,14 +188,15 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
-                val wPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toPx() }
-                val hPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
-                val fitH = ((hPx - with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }) / wPx * Strokes.W).toInt().coerceIn(Strokes.H, MaxDrawH)
-                androidx.compose.runtime.LaunchedEffect(fitH) { if (canvasH > fitH) canvasH = fitH }
+                // The canvas always fits what is left between the bars: full width when it can, otherwise narrower at the same proportions.
+                val room = (maxHeight - 36.dp).coerceAtLeast(40.dp)
+                val canvasW = minOf(maxWidth, room * (Strokes.W / canvasH.toFloat()))
+                val wPx = with(androidx.compose.ui.platform.LocalDensity.current) { canvasW.toPx() }
+                val fitH = maxOf((room / maxWidth * Strokes.W).toInt().coerceIn(Strokes.H, MaxDrawH), drawingHeight(strokes.toList()))
                 val shape = RoundedCornerShape(24.dp)
-                Column {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Canvas(
-                    Modifier.fillMaxWidth().aspectRatio(Strokes.W / canvasH.toFloat()).clip(shape)
+                    Modifier.width(canvasW).aspectRatio(Strokes.W / canvasH.toFloat()).clip(shape)
                         .background(if (c.dark) Color.White.copy(alpha = 0.08f) else Color.White).border(1.dp, c.outlineSoft, shape)
                         .pointerInput(color, width, canvasH) {
                             fun pt(o: Offset) = (o.x / size.width * Strokes.W).toInt().coerceIn(0, Strokes.W) to (o.y / size.width * Strokes.W).toInt().coerceIn(0, canvasH)
@@ -203,7 +213,7 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                 }
                 // Drag handle on the bottom edge: pull down to make the canvas taller, up to shrink it.
                 Box(
-                    Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = "Resize canvas" }.pointerInput(fitH) {
+                    Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = "Resize canvas" }.pointerInput(fitH, wPx) {
                         detectVerticalDragGestures { ch, dy -> ch.consume(); canvasH = (canvasH + dy / wPx * Strokes.W).toInt().coerceIn(Strokes.H, fitH) }
                     },
                     contentAlignment = Alignment.Center,
@@ -227,6 +237,13 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                     }
                 }
             }
+            val sizes = @Composable {
+                listOf(4 to 6.dp, 8 to 10.dp, 16 to 16.dp).forEach { (w, d) ->
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(if (width == w) c.peach else Color.Transparent).pressable(scaleDown = 0.88f) { width = w }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(d).clip(CircleShape).background(c.ink))
+                    }
+                }
+            }
             Row(Modifier.padding(top = 14.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 (PenColors + custom).forEach { col ->
                     val sel = col == color
@@ -240,14 +257,9 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
                     Modifier.size(38.dp).clip(CircleShape).background(Brush.sweepGradient(List(7) { Color.hsv(it * 60f, 1f, 1f) }))
                         .border(if (picker) 3.dp else 1.dp, if (picker) c.accent else c.outline, CircleShape).pressable(scaleDown = 0.85f) { picker = !picker }.semantics { contentDescription = "Colour picker" },
                 )
+                if (short) sizes()
             }
-            Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(4 to 6.dp, 8 to 10.dp, 16 to 16.dp).forEach { (w, d) ->
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(if (width == w) c.peach else Color.Transparent).pressable(scaleDown = 0.88f) { width = w }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(d).clip(CircleShape).background(c.ink))
-                    }
-                }
-            }
+            if (!short) Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { sizes() }
         }
     }
 }
@@ -283,16 +295,35 @@ private fun ZoomImage(name: String, active: Boolean, scale: Float, onScale: (Flo
     val rev by com.nsa.notes.data.ImageRevision.value.collectAsState()
     val bmp by produceState<ImageBitmap?>(null, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, 0) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val state = androidx.compose.foundation.gestures.rememberTransformableState { zoom, pan, _ ->
-        if (active) { val s = (scale * zoom).coerceIn(1f, 5f); onScale(s); offset = if (s <= 1f) Offset.Zero else offset + pan }
-    }
+    val nowScale by androidx.compose.runtime.rememberUpdatedState(scale)
     androidx.compose.runtime.LaunchedEffect(scale) { if (scale <= 1f) offset = Offset.Zero }
-    Box(
-        Modifier.fillMaxSize().transformable(state, canPan = { scale > 1.01f })
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onScale(if (scale > 1.01f) 1f else 2.5f) }) },
-        contentAlignment = Alignment.Center,
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val b = bmp
-        if (b != null) Image(b, null, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }, contentScale = ContentScale.Fit)
+        // Opens centred with room around it, clear of the buttons; zooming can fill the whole screen.
+        val side = if (maxWidth >= 600.dp) maxWidth * 0.14f else 20.dp
+        val above = minOf(safeTop(36.dp) + 72.dp, maxHeight * 0.18f)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val win = with(density) { androidx.compose.ui.geometry.Size(maxWidth.toPx(), maxHeight.toPx()) }
+        var shown by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        /** A zoomed picture can be moved up to its edges, not off the screen. */
+        fun hold(o: Offset, s: Float): Offset {
+            val x = ((shown.width * s - win.width) / 2).coerceAtLeast(0f); val y = ((shown.height * s - win.height) / 2).coerceAtLeast(0f)
+            return Offset(o.x.coerceIn(-x, x), o.y.coerceIn(-y, y))
+        }
+        val state = androidx.compose.foundation.gestures.rememberTransformableState { zoom, pan, _ ->
+            if (active) { val s = (scale * zoom).coerceIn(1f, 5f); onScale(s); offset = if (s <= 1f) Offset.Zero else hold(offset + pan, s) }
+        }
+        Box(
+            Modifier.fillMaxSize().transformable(state, canPan = { nowScale > 1.01f })
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onScale(if (nowScale > 1.01f) 1f else 2.5f) }) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (b != null) Image(
+                b, null,
+                Modifier.padding(horizontal = side, vertical = above).aspectRatio(b.width.toFloat() / b.height).onSizeChanged { shown = it }
+                    .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }.clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Fit,
+            )
+        }
     }
 }

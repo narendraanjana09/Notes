@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -179,14 +180,14 @@ fun FabButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifi
                     drawCircle(Color(0xFF8A3E0E).copy(alpha = 0.016f * (1f - i / (steps + 2f)) * 2f), radius = size.minDimension / 2 + grow, center = center.copy(y = center.y + 3.dp.toPx()))
                 }
             }
-                .clip(CircleShape).background(c.accent).pressable(scaleDown = 0.9f, onClick = onClick),
+                .clip(CircleShape).background(c.accent).pressable(scaleDown = 0.9f, onClick = onClick).semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) { SvgIcon(icon, size = iconSize.dp, tint = Color.White, strokeWidth = 2.8f) }
     }
 }
 
 @Composable
-private fun BottomFade(height: Int) {
+internal fun BottomFade(height: Int) {
     val c = N.c
     // The fade is edge-to-edge: widen it over the side safe-area insets that the screen content is padded by.
     val (il, ir) = com.nsa.notes.ui.sideInsets()
@@ -280,6 +281,7 @@ fun HomeScreen(
                     T(todayHeader(), 15f, FontWeight.SemiBold, c.ink2, Modifier.fadeUp(50))
                     Display("Your notes", 38f, c.ink, Modifier.padding(top = 2.dp).fadeUp(100, 700), 1.1f)
                 }
+                androidx.compose.runtime.LaunchedEffect(visible.isEmpty()) { if (visible.isEmpty()) headerOffset = 0f }   // an empty list can't be scrolled back down
                 SearchField(query, { query = it }, "Search notes", Modifier.padding(horizontal = LocalAdaptive.current.margin).padding(top = 24.dp))
                 val headerConn = remember {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
@@ -305,7 +307,7 @@ fun HomeScreen(
                     item { FilterChip("Tasks", Ico.CheckCircle, filter == "tasks", 2.2f) { filter = "tasks" } }
                     items(folders.size) { i -> val f = folders[i]; FilterChip(f.name, FolderStyle.iconOf(f.style), filter == "f:${f.id}", 2.2f) { filter = "f:${f.id}" } }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 5.dp).nestedScroll(headerConn)) {
+                Box(Modifier.weight(1f).fillMaxWidth().imePadding().padding(top = 5.dp).nestedScroll(headerConn)) {
                     if (visible.isEmpty()) {
                         EmptyNotes(hasAnyNotes || query.isNotEmpty() || filter != "all")
                     } else {
@@ -351,8 +353,13 @@ private fun EmptyNotes(filtered: Boolean) {
     val spark by tw.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), "spark")
     val dot by tw.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Reverse), "dot")
     val tilt by tw.animateFloat(-1.5f, 1.5f, infiniteRepeatable(tween(2400, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), "tilt")
-    Column(Modifier.fillMaxSize().padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = com.nsa.notes.ui.listBottomPad() + navBottom()).fadeUp(250), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(220.dp, 204.dp).graphicsLayer { translationY = dy.dp.toPx() }) {
+    // While searching, the keyboard covers the tab bar, so no room is kept for it; the picture shrinks when little height is left.
+    val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val room = maxHeight - (if (typing) 0.dp else com.nsa.notes.ui.listBottomPad() + navBottom()) - 116.dp
+    val art = (room / 204.dp).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxSize().padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = if (typing) 0.dp else com.nsa.notes.ui.listBottomPad() + navBottom()).fadeUp(250), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        if (art > 0.3f) Box(Modifier.size(220.dp * art, 204.dp * art).graphicsLayer { translationY = dy.dp.toPx() }) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val k = size.width / 220f
                 val orange = Color(0xFFED6A23); val peach = Color(0xFFFFB98A); val brown = Color(0xFF5A3420)
@@ -386,6 +393,7 @@ private fun EmptyNotes(filtered: Boolean) {
             Display(if (filtered) "Nothing here" else "No notes yet", 24f, c.ink, lineHeight = 1.2f, letterSpacing = -0.6f, align = TextAlign.Center)
             T(if (filtered) "Try a different search or filter." else "Capture your first idea. Tap the + button to create a note.", 15f, FontWeight.Normal, c.ink2, Modifier.padding(top = 10.dp).widthIn(max = 260.dp), align = TextAlign.Center, lineHeight = 1.5f)
         }
+    }
     }
 }
 
@@ -440,14 +448,15 @@ fun FoldersScreen(
     val c = N.c
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(folders, query) { folders.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) } }
-    val counts = remember(notes) { notes.groupingBy { it.folderId }.eachCount() }
+    val counts = remember(notes) { notes.filter { !it.locked }.groupingBy { it.folderId }.eachCount() }
     val lockedCount = notes.count { it.locked }
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val cols = maxOf(2, ((maxWidth.value - 48f + 10f) / 170f).toInt()).coerceAtMost(5)
+            val grid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
             LazyVerticalStaggeredGrid(
-                StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize(),
+                StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize().imePadding().fadeEdges(com.nsa.notes.ui.statusTop() + 8.dp, 0.dp, 30.dp) { if (grid.firstVisibleItemIndex > 0) 1000 else grid.firstVisibleItemScrollOffset }, state = grid,
                 contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = safeTop(40.dp), bottom = com.nsa.notes.ui.listBottomPad() + navBottom()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 10.dp,
             ) {
@@ -465,7 +474,7 @@ fun FoldersScreen(
                 if (query.isBlank() || "locked notes".contains(query.trim(), true)) item(key = "locked") {
                     FolderTile("Locked notes", FolderStyle.Blue, lockedCount, 200 + shown.size * 100, Ico.LockShield) { onOpenFolder("list/locked") }
                 }
-                val pinned = notes.count { it.pinned }; val shared = notes.count { it.sharedAt != null }
+                val pinned = notes.count { it.pinned && !it.locked }; val shared = notes.count { it.sharedAt != null && !it.locked }
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column(Modifier.padding(top = 14.dp)) {
                         T("Collections", 19f, FontWeight.SemiBold, c.ink, Modifier.fadeUp(750).padding(bottom = 12.dp), letterSpacing = -0.3f)

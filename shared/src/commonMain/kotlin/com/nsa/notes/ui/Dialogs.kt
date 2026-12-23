@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -50,6 +53,7 @@ import kotlinx.coroutines.delay
 /** Dimmed backdrop; tapping it dismisses. */
 @Composable
 fun Scrim(visible: Boolean, alpha: Float = 0.38f, onDismiss: () -> Unit) {
+    com.nsa.notes.PlatformBackHandler(visible) { onDismiss() }   // back closes the menu or dialog, not the page under it
     AnimatedVisibility(visible, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
         Box(Modifier.fillMaxSize().background(Color(0xFF2B1A10).copy(alpha = alpha)).clickable(remember { MutableInteractionSource() }, null) { onDismiss() })
     }
@@ -142,10 +146,11 @@ fun NewFolderDialog(visible: Boolean, onCreate: (String, String) -> Unit, onDism
         enter = fadeIn(tween(300)) + scaleIn(tween(350, easing = SpringyOut), initialScale = 0.92f),
         exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.96f),
     ) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+        // Sits above the keyboard, and scrolls when what is left is too short for it (a phone on its side).
+        Box(Modifier.fillMaxSize().imePadding().padding(horizontal = 32.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = c.shadow.copy(alpha = .25f), spotColor = c.shadow.copy(alpha = .25f))
-                    .background(c.surface, RoundedCornerShape(28.dp)).clickable(remember { MutableInteractionSource() }, null) {}.padding(20.dp),
+                    .background(c.surface, RoundedCornerShape(28.dp)).clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()).padding(20.dp),
             ) {
                 T("New folder", 20f, FontWeight.Medium, c.ink, family = N.t.poppins, letterSpacing = -0.4f)
                 Box(

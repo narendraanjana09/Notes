@@ -144,7 +144,8 @@ fun ProfileScreen(
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = safeTop(36.dp), bottom = (if (com.nsa.notes.ui.LocalBottomNav.current) 130.dp else 40.dp) + navBottom())) {
+            val scroll = rememberScrollState()
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().fadeEdges(com.nsa.notes.ui.statusTop() + 8.dp, 0.dp, 30.dp) { scroll.value }.verticalScroll(scroll).padding(horizontal = 24.dp).padding(top = safeTop(36.dp), bottom = (if (com.nsa.notes.ui.LocalBottomNav.current) 130.dp else 40.dp) + navBottom())) {
                 Column(Modifier.enterIn(0)) {
                     T("Your Account", 15f, FontWeight.Normal, c.ink2, lineHeight = 1.33f)
                     Display("Profile", 38f, c.ink, lineHeight = 1.1f)
@@ -165,11 +166,11 @@ fun ProfileScreen(
                 Column(Modifier.padding(top = 20.dp).enterIn(240)) {
                     SectionTitle("App Preferences")
                     Card(0) {
-                        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
+                        if (com.nsa.notes.ui.DarkModeEnabled) Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
                             Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { IconBubble(Ico.Moon); T("Appearance", 16f, FontWeight.Normal, c.ink) }
                             Segmented(listOf("Light", "Dark", "System"), settings.themeMode.ordinal) { onTheme(ThemeMode.entries[it]) }
                         }
-                        RowDivider()
+                        if (com.nsa.notes.ui.DarkModeEnabled) RowDivider()
                         SettingRow(Ico.Bell, "Notifications", trailing = { Switch(settings.notifications, onNotifications) })
                         RowDivider()
                         SettingRow(Ico.GridView, "Notes settings", onSettings)
@@ -202,6 +203,7 @@ fun ProfileScreen(
                     T(if (settings.signedIn) "Sign Out" else "Sign In", 17f, FontWeight.Medium, c.accent, Modifier.padding(start = 10.dp))
                 }
             }
+            if (com.nsa.notes.ui.LocalBottomNav.current) Box(Modifier.align(Alignment.BottomCenter)) { BottomFade(110) }
         }
     }
 }
@@ -267,11 +269,12 @@ fun AboutScreen(onBack: () -> Unit, onWhatsNew: () -> Unit, onTerms: () -> Unit,
                     Box(Modifier.align(Alignment.CenterStart).offset((-8).dp).size(44.dp).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Display("About Us", 22f, c.ink, lineHeight = 1.1f, letterSpacing = -0.5f)
                 }
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = safeTop(36.dp) + 64.dp + 28.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val scroll = rememberScrollState()
+                Column(Modifier.fillMaxSize().fadeEdges(safeTop(36.dp) + 64.dp, 0.dp) { scroll.value }.verticalScroll(scroll).padding(top = safeTop(36.dp) + 64.dp + 28.dp, bottom = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.fadeUp(150), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.pop(300, 600, 1.08f).size(96.dp)) { SvgImage(Ico.AppLogo, Modifier.fillMaxSize()) }
                         Display("Notes", 26f, c.ink, Modifier.padding(top = 16.dp), 1.1f, -0.6f)
-                        T("Version 1.0.0", 14f, FontWeight.Normal, c.ink2, Modifier.padding(top = 6.dp))
+                        T("Version 2.0.0", 14f, FontWeight.Normal, c.ink2, Modifier.padding(top = 6.dp))
                         T("Capture ideas fast, pin what matters and keep every note safe and synced.", 14f, FontWeight.Normal, c.ink2, Modifier.padding(top = 12.dp).widthIn(max = 270.dp), align = TextAlign.Center, lineHeight = 1.5f)
                     }
                     Column(Modifier.padding(horizontal = 24.dp).padding(top = 40.dp)) {

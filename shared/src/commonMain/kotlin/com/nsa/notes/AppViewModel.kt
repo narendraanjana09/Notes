@@ -124,7 +124,11 @@ class AppViewModel : ViewModel() {
     // ---- notes ----
     suspend fun loadNote(id: Long): NoteEntity? = repo.get(id)
 
-    suspend fun saveNote(note: NoteEntity): Long = repo.save(note.copy(updatedAt = nowMillis()))
+    suspend fun saveNote(note: NoteEntity): Long = note.id.takeIf { it != 0L }.let { id ->
+        // The editor holds its own copy; never let it bring a deleted note back or forget that it was shared.
+        val now = id?.let { repo.get(it) }
+        repo.save(note.copy(updatedAt = nowMillis(), deletedAt = now?.deletedAt ?: note.deletedAt, sharedAt = now?.sharedAt ?: note.sharedAt))
+    }
     fun trashNote(id: Long) = viewModelScope.launch { repo.moveToTrash(id); toast("Note moved to Recently deleted") }
     fun restoreNote(id: Long) = viewModelScope.launch { repo.restore(id); toast("Note restored") }
     fun purgeTrash() = viewModelScope.launch { repo.purgeExpiredTrash() }

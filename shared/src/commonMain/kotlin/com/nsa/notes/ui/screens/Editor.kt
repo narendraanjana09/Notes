@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -101,6 +102,7 @@ import com.nsa.notes.ui.style
 import com.nsa.notes.ui.tone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 private enum class Kind { Para, Heading, Check, Bullet, Divider, Image, Drawing }
 private val Kind.isText get() = this != Kind.Divider && this != Kind.Image && this != Kind.Drawing
@@ -220,16 +222,21 @@ private fun List<Line>.serialize(): String = NoteBody.serialize(map { it.toBlock
  * Edits autosave silently.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-/** True when the editor sits in the detail pane of a list-detail layout (no back button needed). */
+/** What the editor writes to the database, used to tell a real edit from a redraw. */
+private data class NoteContent(val title: String, val body: String, val folderId: Long, val pinned: Boolean, val locked: Boolean, val color: String)
+
+/** True when the note sits in the detail pane of a list-detail layout: view only, no back button, and a pencil that opens it on its own page. */
 val LocalEditorEmbedded = androidx.compose.runtime.compositionLocalOf { false }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun EditorScreen(
     noteId: Long?, initialFolderId: Long?, folders: List<FolderEntity>, onClose: () -> Unit,
     load: suspend (Long) -> NoteEntity?, save: suspend (NoteEntity) -> Long,
     onTrash: (Long) -> Unit, onDuplicate: (Long) -> Unit, onShared: (Long) -> Unit, toast: (String) -> Unit, onExport: (Long) -> Unit = {},
-    onCreateFolder: (String, String, (Long) -> Unit) -> Unit = { _, _, _ -> },
+    onCreateFolder: (String, String, (Long) -> Unit) -> Unit = { _, _, _ -> }, notes: List<NoteEntity> = emptyList(), onEdit: () -> Unit = {}, onViewImage: (List<String>, Int) -> Unit = { _, _ -> },
 ) {
+    val viewOnly = LocalEditorEmbedded.current
     val c = N.c
     val scope = rememberCoroutineScope()
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -251,9 +258,7 @@ fun EditorScreen(
     val redoStack = remember { mutableStateListOf<String>() }
     var lastRecorded by remember { mutableStateOf<String?>(null) }
     var applying by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
-    var baselineSet by remember { mutableStateOf(false) }
-    var dirty by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
     var focusedLine by remember { mutableLongStateOf(-1L) }
     var titleFocused by remember { mutableStateOf(false) }
     var focusRequest by remember { mutableLongStateOf(-1L) }
@@ -262,10 +267,9 @@ fun EditorScreen(
     var newFolderDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var shareSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var drawing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }   // null = closed, 0 = new drawing, else line id being edited
-    var elementMenu by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
-    var pendingRemove by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
-    var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
+    var drawing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }   // null = closed, -1 = new drawing, else index of the line being edited (ids change when the screen is recreated)
+    var elementMenu by remember { mutableStateOf<Long?>(null) }
+    var pendingRemove by remember { mutableStateOf<Long?>(null) }
     var rearrange by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val isNew = noteId == null
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -344,26 +348,69 @@ fun EditorScreen(
         )
     }
 
-    suspend fun persist() {
-        val n = snapshot()
-        if (n.title.isBlank() && n.body.isBlank() && id == 0L) return   // never save an empty new note
-        id = save(n); if (createdAt == 0L) createdAt = n.createdAt
-        saved = true
+    /** Everything a save writes; compared so that only real edits are saved (reopening or rotating must not change "last edited"). */
+    fun content() = NoteContent(title.trim(), lines.toList().serialize(), folderId, pinned, locked, colorKey)
+    var savedContent by remember { mutableStateOf<NoteContent?>(null) }
+    var gone by remember { mutableStateOf(false) }   // deleted or closing: never save it again
+    val saveLock = remember { kotlinx.coroutines.sync.Mutex() }
+    fun unsaved() = !gone && loaded && lines.isNotEmpty() && savedContent != null && savedContent != content()
+    // One save at a time and never cut off half way, so a new note can't be inserted twice.
+    suspend fun persist() = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        saveLock.withLock {
+            val now = content(); val n = snapshot()
+            if (now == savedContent || (n.title.isBlank() && n.body.isBlank() && id == 0L)) return@withLock   // never save an empty new note
+            id = save(n); if (createdAt == 0L) createdAt = n.createdAt
+            savedContent = now
+        }
     }
-
     // Debounced autosave.
     LaunchedEffect(title, bodyNow, folderId, pinned, locked, colorKey, loaded) {
         if (!loaded || lines.isEmpty()) return@LaunchedEffect
-        if (!baselineSet) { baselineSet = true; return@LaunchedEffect }
-        dirty = true; saved = false; delay(350); persist()
+        if (savedContent == null) {
+            // Just opened: this is what is stored. A rebuilt screen compares with the database, as its last edit may not be in there yet.
+            val stored = if (id == 0L) null else load(id)
+            savedContent = when {
+                stored != null -> NoteContent(stored.title.trim(), NoteBody.parse(stored.body).ifEmpty { listOf(Block.Paragraph("")) }.map { it.toLine(-1L) }.serialize(), stored.folderId ?: -1L, stored.pinned, stored.locked, stored.color.orEmpty())
+                id == 0L -> NoteContent("", "", folderId, pinned, locked, colorKey)
+                else -> content()
+            }
+        }
+        savedBody = lines.toList().serialize()   // what a recreated screen (rotation, theme change, unfolding) is rebuilt from
+        if (!unsaved()) return@LaunchedEffect
+        delay(350); persist()
     }
-    fun close() { scope.launch { focusManager.clearFocus(); if (dirty) persist(); delay(60); onClose() } }
+    fun close() {
+        if (closing) return
+        closing = true
+        scope.launch { focusManager.clearFocus(); if (unsaved()) persist(); delay(60); onClose() }
+    }
+    if (!LocalEditorEmbedded.current) com.nsa.notes.PlatformBackHandler(true) { close() }
+
+    // In the two-pane layout the same note can be pinned, locked or deleted from its card while it is open here.
+    val live = notes.firstOrNull { it.id == id }
+    LaunchedEffect(live?.pinned, live?.locked) {
+        if (live == null || !loaded) return@LaunchedEffect
+        pinned = live.pinned; locked = live.locked
+        savedContent = savedContent?.copy(pinned = live.pinned, locked = live.locked)
+    }
+    var wasLive by remember { mutableStateOf(false) }
+    LaunchedEffect(live == null) {
+        if (live != null) wasLive = true else if (wasLive && !gone && !closing) { gone = true; onClose() }
+    }
 
     // Focus handling: new lines ask for focus through `focusRequest`.
     val requesters = remember { HashMap<Long, FocusRequester>() }
     fun requester(lineId: Long) = requesters.getOrPut(lineId) { FocusRequester() }
     LaunchedEffect(focusRequest) {
-        if (focusRequest >= 0) { delay(30); runCatching { requester(focusRequest).requestFocus() }; focusRequest = -1 }
+        if (focusRequest < 0) return@LaunchedEffect
+        // The new line may not be on screen yet (requestFocus then throws), so keep asking until it really has the caret.
+        val target = focusRequest
+        for (attempt in 0 until 60) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { requester(target).requestFocus() }
+            if (focusedLine == target) break
+        }
+        focusRequest = -1
     }
 
     fun indexOfFocused(): Int = lines.indexOfFirst { it.id == focusedLine }.let { if (it < 0) lines.lastIndex else it }
@@ -434,6 +481,26 @@ fun EditorScreen(
         val nl = Line(nextId++, Kind.Para, ""); lines.add(at, nl); focusRequest = nl.id
     }
     fun insertBlock(kind: Kind, payload: String = "") = insertBlocks(kind, listOf(payload))
+
+    var openDrawing by remember { mutableStateOf<(() -> String)?>(null) }   // reads the strokes of the drawing page while it is open
+    fun finishDrawing(data: String) {
+        val existing = drawing?.let { lines.getOrNull(it) }?.takeIf { it.kind == Kind.Drawing }
+        if (existing != null) { if (data.isEmpty()) lines.remove(existing) else existing.value = TextFieldValue(data) }
+        else if (data.isNotEmpty()) insertBlock(Kind.Drawing, data)
+        drawing = null
+    }
+
+    // Leaving in any way (back gesture, another note, another tab) keeps what was typed or drawn since the last autosave.
+    // When Android rebuilds the screen (theme change), the new one takes a note that was never saved over, so saving it here would make a second one.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            if (id == 0L && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.DESTROYED) return@onDispose
+            if (!gone && drawing != null) openDrawing?.let { finishDrawing(it()) }
+            if (unsaved()) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { persist() }
+        }
+    }
+
     val pickImage = com.nsa.notes.data.rememberImagePicker { names -> insertBlocks(Kind.Image, names) }
 
     fun removeLine(lineId: Long) {
@@ -444,19 +511,24 @@ fun EditorScreen(
     fun onLineChange(i: Int, v: TextFieldValue) {
         val line = lines[i]
         if (v.text.contains('\n')) {
-            val cut = v.text.indexOf('\n')
-            val before = v.text.substring(0, cut); val after = v.text.substring(cut + 1).replace("\n", "")
+            val parts = v.text.split('\n')
+            val before = parts[0]; val after = parts.drop(1).joinToString("")
             if (before.isEmpty() && after.isEmpty() && (line.kind == Kind.Check || line.kind == Kind.Bullet)) {
                 line.kind = Kind.Para; line.value = TextFieldValue(""); return
             }
-            val oldSpans = line.spans
+            // Bold / italic ranges in the new text's positions, then cut up line by line (Enter makes two lines, a paste can make many).
+            val spans = parseSpans(fmtSpans(shiftFmt(line.fmt, line.text, v.text)))
             line.value = TextFieldValue(before, TextRange(before.length))
-            line.setSpans(clipSpans(oldSpans, 0, before.length))
+            line.setSpans(clipSpans(spans, 0, before.length))
             val nextKind = if (line.kind == Kind.Heading) Kind.Para else line.kind
-            val nl = Line(nextId++, nextKind, after)
-            nl.value = TextFieldValue(after, TextRange(0))
-            nl.setSpans(clipSpans(oldSpans, cut + 1, cut + 1 + after.length))
-            lines.add(i + 1, nl); focusRequest = nl.id
+            var start = before.length + 1
+            parts.drop(1).forEachIndexed { k, part ->
+                val nl = Line(nextId++, nextKind, part)
+                nl.value = TextFieldValue(part, TextRange((v.selection.end - start).coerceIn(0, part.length)))
+                nl.setSpans(clipSpans(spans, start, start + part.length))
+                lines.add(i + 1 + k, nl); focusRequest = nl.id
+                start += part.length + 1
+            }
         } else { line.fmt = shiftFmt(line.fmt, line.text, v.text); line.value = v }
     }
 
@@ -465,7 +537,7 @@ fun EditorScreen(
      * line into the one above (the caret lands at the end of that text). Before a picture/drawing it asks first.
      */
     fun onBackspaceAtStart(i: Int): Boolean {
-        val line = lines[i]
+        val line = lines.getOrNull(i) ?: return true // already joined by the key press before this one
         if (line.kind != Kind.Para) { line.kind = Kind.Para; return true }
         if (i == 0) return false
         val prev = lines[i - 1]
@@ -477,8 +549,9 @@ fun EditorScreen(
         val joined = prev.spans + line.spans.map { Rng(it.flag, it.a + joinAt, it.b + joinAt) }
         prev.value = TextFieldValue(prev.text + line.text, TextRange(joinAt))
         prev.setSpans(joined)
+        // Out of the list first: moving the caret can deliver a pending key press for this very line.
+        lines.remove(line); focusRequest = prev.id
         runCatching { requester(prev.id).requestFocus() }
-        lines.removeAt(i); focusRequest = prev.id
         return true
     }
 
@@ -490,10 +563,10 @@ fun EditorScreen(
     }
     fun elementMenuItems(el: Line): List<MenuItem> = buildList {
         if (el.kind == Kind.Image) {
-            add(MenuItem(Ico.Image, "View") { val names = imageNames(); viewer = names to names.indexOf(el.text).coerceAtLeast(0); elementMenu = null })
+            add(MenuItem(Ico.Image, "View") { val names = imageNames(); onViewImage(names, names.indexOf(el.text).coerceAtLeast(0)); elementMenu = null })
             add(MenuItem(Ico.ShareImage, "Share") { elementMenu = null; com.nsa.notes.data.platformShareImages(listOf(el.text)); if (id != 0L) onShared(id) })
         }
-        if (el.kind == Kind.Drawing) add(MenuItem(Ico.Draw, "Edit") { drawing = el.id; elementMenu = null })
+        if (el.kind == Kind.Drawing) add(MenuItem(Ico.Draw, "Edit") { drawing = lines.indexOf(el); elementMenu = null })
         add(MenuItem(Ico.Trash, "Delete", destructive = true) {
             elementMenu = null
             if (el.kind == Kind.Divider) removeLine(el.id) else pendingRemove = el.id
@@ -538,9 +611,11 @@ fun EditorScreen(
             drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(-l, 0f), size = androidx.compose.ui.geometry.Size(size.width + l + r, size.height))
         })
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding()) {
+            // The drawing page takes the note's place: hide the note so nothing shows through behind it.
+            val noteAlpha by androidx.compose.animation.core.animateFloatAsState(if (drawing != null) 0f else 1f, tween(160), label = "noteAlpha")
+            Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().graphicsLayer { alpha = noteAlpha }) {
                 // top bar
-                Row(Modifier.padding(horizontal = 24.dp).padding(top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.zIndex(1f).padding(horizontal = 24.dp).padding(top = safeTop(36.dp)).height(64.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically) {
                     if (rearrange) {
                         Box(Modifier.weight(1f))
                         Box(Modifier.offset(8.dp).size(44.dp).pressable { rearrange = false; flushHistory(); toast("Arrangement saved") }.semantics { contentDescription = "Save arrangement" }, contentAlignment = Alignment.Center) {
@@ -552,30 +627,39 @@ fun EditorScreen(
                         Box(Modifier.weight(1f))
                         Row(Modifier.offset(10.dp)) {
                             if (!imeVisible) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); shareSheet = true }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
-                            if (folder == null) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }.semantics { contentDescription = "Choose folder" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                            if (viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); onEdit() }.semantics { contentDescription = "Edit note" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Pen, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                            if (folder == null && !viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }.semantics { contentDescription = "Choose folder" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                             Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                         }
                     }
                 }
                 // content
+                // The note scrolls edge to edge, fading out under the top bar and status bar and behind the floating toolbar.
+                // `topSpace` and `barSpace` keep its first line, last line and the focused line clear of both.
+                val paneEdge = if (embedded) 14.dp else 0.dp
+                val noteScroll = rememberScrollState()
+                val topSpace = safeTop(36.dp) + 64.dp - 4.dp - paneEdge
+                val barSpace = if (viewOnly) 24.dp else gap + 52.dp + 20.dp - paneEdge
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides clearOfBars(topSpace, barSpace)) {
                 Column(
-                    Modifier.fillMaxSize().padding(top = safeTop(36.dp) + 64.dp - 4.dp, bottom = 96.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).fadeUp(100),
+                    Modifier.fillMaxSize().padding(vertical = paneEdge).fadeEdges(topSpace, barSpace) { noteScroll.value }
+                        .verticalScroll(noteScroll).padding(horizontal = 24.dp).padding(top = topSpace, bottom = barSpace).fadeUp(100),
                 ) {
                     if (folder != null) Row(
-                        Modifier.height(40.dp).shadow(7.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !rearrange) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
+                        Modifier.height(40.dp).shadow(7.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !rearrange && !viewOnly) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SvgIcon(FolderStyle.iconOf(folder.style), size = 18.dp, tint = c.ink, strokeWidth = 2f)
                         T(folder.name, 15f, FontWeight.Normal, c.ink)
-                        SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
+                        if (!viewOnly) SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
                     // Title
                     Box(Modifier.padding(top = 24.dp).fillMaxWidth()) {
-                        if (title.isEmpty()) T("Title", 30f, FontWeight.Medium, Color(0xFFB8A090).let { if (c.dark) c.hint else it }, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
+                        if (title.isEmpty()) T(if (viewOnly) "Untitled" else "Title", 30f, FontWeight.Medium, Color(0xFFB8A090).let { if (c.dark) c.hint else it }, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
                         BasicTextField(
-                            title, { title = it.replace("\n", "") }, enabled = !rearrange, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
+                            title, { title = it.replace("\n", "") }, enabled = !rearrange, readOnly = viewOnly, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
                             modifier = Modifier.fillMaxWidth().onFocusChanged { titleFocused = it.isFocused; if (it.isFocused) focusedLine = -1L }.then(if (isNew && title.isEmpty()) Modifier.focusRequester(remember { FocusRequester() }.also { r -> LaunchedEffect(Unit) { delay(350); runCatching { r.requestFocus() } } }) else Modifier),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                         )
                     }
                     // Body
@@ -637,11 +721,11 @@ fun EditorScreen(
                                         ),
                                 ) {
                                     LineRow(
-                                        line, i == 0 && lines.size == 1 && line.text.isEmpty() && !rearrange, requester(line.id), rearrange, dragging,
+                                        line, i == 0 && lines.size == 1 && line.text.isEmpty() && !rearrange && !viewOnly, requester(line.id), rearrange, dragging,
                                         onChange = { v -> lines.indexOf(line).let { at -> if (at >= 0) onLineChange(at, v) } }, onFocus = { focusedLine = line.id; titleFocused = false },
                                         onBackspace = { lines.indexOf(line).let { at -> at >= 0 && onBackspaceAtStart(at) } }, onToggleDone = { line.done = !line.done },
-                                        onEdit = { drawing = line.id },
-                                        onOpenImage = { focusManager.clearFocus(); val names = imageNames(); viewer = names to names.indexOf(line.text).coerceAtLeast(0) },
+                                        onEdit = { drawing = lines.indexOf(line) },
+                                        onOpenImage = { focusManager.clearFocus(); val names = imageNames(); onViewImage(names, names.indexOf(line.text).coerceAtLeast(0)) },
                                         onElementMenu = { focusManager.clearFocus(); elementMenu = line.id },
                                         menuItems = if (elementMenu == line.id) elementMenuItems(line) else null, onDismissMenu = { elementMenu = null },
                                         onRemove = { pendingRemove = line.id },
@@ -651,11 +735,12 @@ fun EditorScreen(
                             }
                         }
                         // Tap the empty area under the note to add/continue a line
-                        if (!rearrange) Box(Modifier.fillMaxWidth().height(160.dp).pressable(scaleDown = 1f) {
+                        if (!rearrange && !viewOnly) Box(Modifier.fillMaxWidth().height(160.dp).pressable(scaleDown = 1f) {
                             val last = lines.lastOrNull()
                             if (last == null || last.text.isNotEmpty() || !last.kind.isText) { val nl = Line(nextId++, Kind.Para, ""); lines.add(nl); focusRequest = nl.id } else focusRequest = last.id
                         })
                     }
+                }
                 }
                 // hide-keyboard button
                 androidx.compose.animation.AnimatedVisibility(
@@ -672,7 +757,7 @@ fun EditorScreen(
                 // toolbar
                 val bar = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = gap)
                 if (rearrange) RearrangeBar(bar, undoStack.isNotEmpty() || (lastRecorded != null && lastRecorded != bodyNow), redoStack.isNotEmpty(), ::undo, ::redo)
-                else Toolbar(
+                else if (!viewOnly) Toolbar(
                     bar, tint = if (colorKey.isEmpty()) null else c.tone(FolderStyle.of(colorKey).bg),
                     active = lines.getOrNull(indexOfFocused())?.let { it.fmt + (if (styleMode) "A" else "") + (if (it.kind == Kind.Check) "C" else "") + (if (it.kind == Kind.Bullet) "L" else "") }.orEmpty(),
                     canUndo = undoStack.isNotEmpty() || (lastRecorded != null && lastRecorded != bodyNow), canRedo = redoStack.isNotEmpty(), onUndo = ::undo, onRedo = ::redo,
@@ -681,7 +766,7 @@ fun EditorScreen(
                     onText = { styleMode = !styleMode }, onBold = { applyStyle('b') }, onItalic = { applyStyle('i') }, onNormal = ::clearStyle, onCloseStyle = { styleMode = false },
                     onUnderline = { toggleMark('u') }, onStrike = { toggleMark('s') }, onHighlight = { toggleMark('h') },
                     onCheck = { toggleKind(Kind.Check) }, onList = { toggleKind(Kind.Bullet) }, onDivider = { insertBlock(Kind.Divider) },
-                    onImage = pickImage, onDraw = { focusManager.clearFocus(); drawing = 0L }, onColor = { focusManager.clearFocus(); colorSheet = true },
+                    onImage = pickImage, onDraw = { focusManager.clearFocus(); drawing = -1 }, onColor = { focusManager.clearFocus(); colorSheet = true },
                 )
             }
         }
@@ -699,7 +784,7 @@ fun EditorScreen(
         NoteMenu(
             folderMenu, safeTop(36.dp) + 56.dp,
             folders.map { f -> MenuItem(FolderStyle.iconOf(f.style), f.name) { folderId = f.id; folderMenu = false } } +
-                MenuItem(Ico.FolderPlus, "New folder") { folderMenu = false; newFolderDialog = true },
+                MenuItem(Ico.PlusIcon, "New folder") { folderMenu = false; newFolderDialog = true },
             onDismiss = { folderMenu = false },
         )
         NewFolderDialog(newFolderDialog, { n, st -> newFolderDialog = false; onCreateFolder(n, st) { fid -> folderId = fid } }, { newFolderDialog = false })
@@ -717,28 +802,23 @@ fun EditorScreen(
         )
         androidx.compose.animation.AnimatedVisibility(drawing != null, enter = androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(tween(300)) { it / 10 }, exit = androidx.compose.animation.fadeOut(tween(160))) {
             val target = drawing
-            val existing = lines.firstOrNull { it.id == target }
+            val existing = target?.let { lines.getOrNull(it) }?.takeIf { it.kind == Kind.Drawing }
             DrawSheet(
                 initial = existing?.text.orEmpty(),
                 onCancel = { drawing = null },
-                onDone = { data ->
-                    if (existing != null) { if (data.isEmpty()) lines.remove(existing) else existing.value = TextFieldValue(data) }
-                    else if (data.isNotEmpty()) insertBlock(Kind.Drawing, data)
-                    drawing = null
-                },
+                onDone = ::finishDrawing,
+                onOpen = { openDrawing = it },
             )
         }
-        androidx.compose.animation.AnimatedVisibility(viewer != null, enter = androidx.compose.animation.fadeIn(tween(200)), exit = androidx.compose.animation.fadeOut(tween(160))) {
-            viewer?.let { (names, start) -> ImageViewer(names, start, { viewer = null }, toast) }
-        }
+        com.nsa.notes.PlatformBackHandler(rearrange) { rearrange = false; flushHistory() }
         val pr = lines.firstOrNull { it.id == pendingRemove }
         ConfirmDialog(
             pr != null, if (pr?.kind == Kind.Drawing) "Delete this drawing? You can't undo this action." else "Delete this image? You can't undo this action.", "Delete",
             onConfirm = { pr?.let { removeLine(it.id) }; pendingRemove = null }, onDismiss = { pendingRemove = null },
         )
         ConfirmDialog(
-            confirmDelete, "Are you sure you want to delete this note? You can't undo this action.", "Delete",
-            onConfirm = { confirmDelete = false; scope.launch { if (id != 0L) onTrash(id); onClose() } }, onDismiss = { confirmDelete = false },
+            confirmDelete, "Are you sure you want to delete this note? You can restore it from Trash for 30 days.", "Delete",
+            onConfirm = { confirmDelete = false; gone = true; closing = true; scope.launch { if (id != 0L) onTrash(id); onClose() } }, onDismiss = { confirmDelete = false },
         )
     }
     }
@@ -813,10 +893,11 @@ private fun LineRow(
     menuItems: List<MenuItem>? = null, onDismissMenu: () -> Unit = {},
 ) {
     val c = N.c
+    val viewOnly = LocalEditorEmbedded.current
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     if (line.kind == Kind.Divider) {
         Box(
-            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !rearrange, onLongClick = onDividerLongPress, onClick = onElementMenu).semantics { contentDescription = "Divider" },
+            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !rearrange && !viewOnly, onLongClick = onDividerLongPress, onClick = onElementMenu).semantics { contentDescription = "Divider" },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(if (dragging) c.accent else c.outline))
@@ -827,7 +908,10 @@ private fun LineRow(
     if (line.kind == Kind.Image || line.kind == Kind.Drawing) {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             if (menuItems != null) ElementDropdown(menuItems, onDismissMenu)
-            Box(Modifier.combinedClickable(src, null, enabled = !rearrange, onLongClick = onDividerLongPress, onClick = onElementMenu)) {
+            Box(
+                if (viewOnly) Modifier.combinedClickable(src, null, enabled = line.kind == Kind.Image, onClick = onOpenImage)
+                else Modifier.combinedClickable(src, null, enabled = !rearrange, onLongClick = onDividerLongPress, onClick = onElementMenu),
+            ) {
                 if (rearrange) {
                     // Compact tiles while rearranging so blocks are short and easy to move around.
                     if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth().height(76.dp), fixedHeight = true)
@@ -837,7 +921,7 @@ private fun LineRow(
                     ) { SvgIcon(Ico.DrawPen2, size = 22.dp, tint = c.accent, strokeWidth = 1.8f); T("Drawing", 15f, FontWeight.Medium, c.ink2) }
                 } else if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth()) else DrawingView(line.text)
             }
-            if (!rearrange) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove).semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
+            if (viewOnly) Unit else if (!rearrange) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove).semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
                 SvgIcon(Ico.Close, size = 16.dp, tint = c.ink, strokeWidth = 2.4f)
             } else Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
                 SvgIcon(Ico.Grip, size = 18.dp, tint = c.muted, strokeWidth = 2f)
@@ -865,7 +949,7 @@ private fun LineRow(
                 val bg by animateColorAsState(if (line.done) c.accent else Color.Transparent, tween(200), label = "cb")
                 Box(
                     Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(7.dp)).background(bg)
-                        .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(enabled = !rearrange, scaleDown = 0.85f, onClick = onToggleDone),
+                        .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(enabled = !rearrange && !viewOnly, scaleDown = 0.85f, onClick = onToggleDone),
                     contentAlignment = Alignment.Center,
                 ) { if (line.done) SvgIcon(Ico.Check, size = 14.dp, tint = Color.White, strokeWidth = 3.5f) }
             }
@@ -875,14 +959,57 @@ private fun LineRow(
         Box(Modifier.weight(1f)) {
             if (line.text.isEmpty() && showHint) T("Start writing your note...", 17f, FontWeight.Normal, c.hint, lineHeight = 1.6f)
             BasicTextField(
-                guarded(line.value), { nv -> unguard(nv, line.value, onChange, onBackspace) }, enabled = !rearrange, textStyle = styled, cursorBrush = SolidColor(c.accent), visualTransformation = remember(line.fmt, hl) { spanTransformation(line.fmt, hl) },
+                guarded(line.value), { nv -> unguard(nv, line.value, onChange, onBackspace) }, enabled = !rearrange, readOnly = viewOnly, keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), textStyle = styled, cursorBrush = SolidColor(c.accent), visualTransformation = remember(line.fmt, hl) { spanTransformation(line.fmt, hl) },
                 modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { if (it.isFocused) onFocus() }
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.Backspace && line.value.selection.collapsed && line.value.selection.start == 0) onBackspace() else false
+                        if (!viewOnly && e.type == KeyEventType.KeyDown && e.key == Key.Backspace && line.value.selection.collapsed && line.value.selection.start == 0) onBackspace() else false
                     },
             )
         }
         if (rearrange && !grouped) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
+    }
+}
+
+/** Fades the content to nothing over its [top] and [bottom] edges, whatever is drawn behind it. */
+internal fun Modifier.fadeEdges(top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp, lead: androidx.compose.ui.unit.Dp = 46.dp, scroll: () -> Int): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val b = bottom.toPx()
+        // The fade reaches a little below the bar once the page is scrolled, never over its first line at rest.
+        val past = scroll().toFloat()
+        val from = (top - lead).toPx(); val to = top.toPx() + minOf(past, 56.dp.toPx())
+        // Smoothstep stops: no visible start or end line.
+        val stops = Array(13) { i -> val x = i / 12f; x to Color.Black.copy(alpha = x * x * (3f - 2f * x)) }
+        drawRect(
+            Brush.verticalGradient(*stops, startY = from, endY = to),
+            size = androidx.compose.ui.geometry.Size(size.width, to), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+        if (b > 0f) drawRect(
+            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - b, endY = size.height),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - b), size = androidx.compose.ui.geometry.Size(size.width, b),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
+
+/** Scrolls the focused line clear of the [top] and [bottom] space that the bars cover. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun clearOfBars(top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp): androidx.compose.foundation.gestures.BringIntoViewSpec {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val topPx = with(density) { top.toPx() }; val bottomPx = with(density) { bottom.toPx() }
+    return remember(topPx, bottomPx) {
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val lo = topPx; val hi = (containerSize - bottomPx).coerceAtLeast(lo)
+                val end = offset + size
+                return when {
+                    offset >= lo && end <= hi -> 0f
+                    offset < lo && end > hi -> 0f
+                    offset < lo || size > hi - lo -> offset - lo
+                    else -> end - hi
+                }
+            }
+        }
     }
 }
 

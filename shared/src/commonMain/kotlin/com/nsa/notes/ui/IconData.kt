@@ -150,7 +150,7 @@ object IconData {
         "8890a" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"></path>"""),
         "25e4b" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 4L2 9l10 5 10-5-10-5z"></path><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"></path>"""),
         "484b5" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"></path>"""),
-        "bf1a2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" stroke="#FFFFFF"></rect><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" stroke="#FFFFFF"></rect><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="#FFFFFF"></rect><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="#FFFFFF"></rect>"""),
+        "bf1a2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"></rect><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"></rect><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"></rect><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"></rect>"""),
         "48783" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path>"""),
         "ac9a3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>"""),
         "6ec9e" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>"""),

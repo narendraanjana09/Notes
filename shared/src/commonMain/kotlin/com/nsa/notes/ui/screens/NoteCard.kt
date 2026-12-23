@@ -92,6 +92,7 @@ fun NoteCard(
     note: NoteEntity, folder: FolderEntity?, showPreview: Boolean, index: Int,
     onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null,
 ) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current   // the menu must not open behind the keyboard
     val c = N.c
     val actions = LocalNoteActions.current
     var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -102,7 +103,7 @@ fun NoteCard(
     val checks = androidx.compose.runtime.remember(blocks) { blocks.filterIsInstance<Block.Check>() }
     Column(
         modifier.fadeUp(delayMs = 250 + (index.coerceAtMost(8)) * 50, durationMs = 600).clip(shape).background(c.tone(style.bg))
-            .pressable(onLongClick = if (actions != null) ({ menuOpen = true }) else onLongClick, onClick = onClick).padding(16.dp),
+            .pressable(onLongClick = if (actions != null) ({ focusManager.clearFocus(); menuOpen = true }) else onLongClick, onClick = onClick).padding(16.dp),
     ) {
         if (menuOpen && actions != null) NoteCardMenu(note, actions) { menuOpen = false }
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
