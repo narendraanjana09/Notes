@@ -3,6 +3,7 @@ package com.nsa.notes.ui.screens
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,7 +71,6 @@ import com.nsa.notes.data.FolderEntity
 import com.nsa.notes.data.FolderStyle
 import com.nsa.notes.data.NoteBody
 import com.nsa.notes.data.NoteEntity
-import com.nsa.notes.data.SortMode
 import com.nsa.notes.data.ViewMode
 import com.nsa.notes.data.todayHeader
 import com.nsa.notes.ui.Backdrop
@@ -230,14 +232,9 @@ val LocalListPane = androidx.compose.runtime.compositionLocalOf { false }
 fun columnsFor(widthDp: Float, settings: AppSettings): Int =
     if (settings.viewMode == ViewMode.List) 1 else Adaptive.of(widthDp).gridColumns
 
-fun sortNotes(list: List<NoteEntity>, mode: SortMode): List<NoteEntity> {
-    val base = when (mode) {
-        SortMode.LastEdited -> list.sortedByDescending { it.updatedAt }
-        SortMode.Created -> list.sortedByDescending { it.createdAt }
-        SortMode.Title -> list.sortedBy { it.title.lowercase().ifBlank { "~" } }
-    }
-    return base.sortedByDescending { it.pinned }
-}
+/** Pinned notes first, then the most recently edited. */
+fun sortNotes(list: List<NoteEntity>): List<NoteEntity> =
+    list.sortedWith(compareByDescending<NoteEntity> { it.pinned }.thenByDescending { it.updatedAt })
 
 @Composable
 fun HomeScreen(
@@ -249,7 +246,7 @@ fun HomeScreen(
     var filter by rememberSaveable { mutableStateOf("all") }
     androidx.compose.runtime.LaunchedEffect(filter) { onFolderFilter(filter.removePrefix("f:").toLongOrNull()) }   // a new note goes in the folder being shown
     val folderById = remember(folders) { folders.associateBy { it.id } }
-    val visible = remember(notes, query, filter, settings.sortMode, folders) {
+    val visible = remember(notes, query, filter, folders) {
         val q = query.trim().lowercase()
         val base = notes.filter { !it.locked }.filter {
             when {
@@ -259,7 +256,7 @@ fun HomeScreen(
                 else -> true
             }
         }.filter { q.isEmpty() || it.title.lowercase().contains(q) || NoteBody.plain(it.body).lowercase().contains(q) }
-        sortNotes(base, settings.sortMode)
+        sortNotes(base)
     }
     val hasAnyNotes = notes.any { !it.locked }
     Box(Modifier.fillMaxSize()) {
@@ -286,7 +283,9 @@ fun HomeScreen(
                     )
                 }
                 androidx.compose.runtime.LaunchedEffect(visible.isEmpty()) { if (visible.isEmpty()) headerOffset = 0f }   // an empty list can't be scrolled back down
-                SearchField(query, { query = it }, "Search notes", Modifier.padding(horizontal = LocalAdaptive.current.margin).padding(top = 14.dp))
+                // Nothing to search or filter until there is a note. (A search that finds nothing keeps both, so it can be cleared.)
+                androidx.compose.runtime.LaunchedEffect(hasAnyNotes) { if (!hasAnyNotes) { query = ""; filter = "all" } }
+                if (hasAnyNotes) SearchField(query, { query = it }, "Search notes", Modifier.padding(horizontal = LocalAdaptive.current.margin).padding(top = 14.dp))
                 val headerConn = remember {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                         override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
@@ -303,17 +302,17 @@ fun HomeScreen(
                         }
                     }
                 }
-                LazyRow(
+                if (hasAnyNotes) LazyRow(
                     Modifier.padding(top = 7.dp).fadeUp(200), contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item { FilterChip("All", Ico.GridAll, filter == "all", 2.2f) { filter = "all" } }
                     item { FilterChip("Pinned", Ico.Pin, filter == "pinned", 2.2f) { filter = "pinned" } }
                     item { FilterChip("Tasks", Ico.CheckCircle, filter == "tasks", 2.2f) { filter = "tasks" } }
-                    items(folders.size) { i -> val f = folders[i]; FilterChip(f.name, FolderStyle.iconOf(f.style), filter == "f:${f.id}", 2.2f) { filter = "f:${f.id}" } }
+                    items(folders.size) { i -> val f = folders[i]; FilterChip(f.name, "", filter == "f:${f.id}", 2.2f, f.style) { filter = "f:${f.id}" } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().imePadding().padding(top = 5.dp).nestedScroll(headerConn)) {
                     if (visible.isEmpty()) {
-                        EmptyNotes(hasAnyNotes || query.isNotEmpty() || filter != "all")
+                        EmptyNotes(hasAnyNotes)
                     } else {
                         LazyVerticalStaggeredGrid(
                             StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize(),
@@ -322,7 +321,7 @@ fun HomeScreen(
                         ) {
                             items(visible.size, key = { visible[it].id }) { i ->
                                 val n = visible[i]
-                                NoteCard(n, folderById[n.folderId], settings.showPreviews, i, { onOpenNote(n.id) })
+                                NoteCard(n, folderById[n.folderId], i, { onOpenNote(n.id) })
                             }
                         }
                     }
@@ -335,7 +334,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun FilterChip(label: String, icon: String, selected: Boolean, strokeW: Float, onClick: () -> Unit) {
+private fun FilterChip(label: String, icon: String, selected: Boolean, strokeW: Float, folderStyle: String? = null, onClick: () -> Unit) {
     val c = N.c
     val bg by animateColorAsState(if (selected) c.accent else c.peach2, tween(220), label = "chipbg")
     val fg by animateColorAsState(if (selected) Color.White else c.ink, tween(220), label = "chipfg")
@@ -343,7 +342,10 @@ private fun FilterChip(label: String, icon: String, selected: Boolean, strokeW: 
         Modifier.height(44.dp).shadow(7.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(22.dp)).background(bg).pressable(onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SvgIcon(icon, size = 18.dp, tint = fg, strokeWidth = strokeW)
+        if (folderStyle != null) {
+            val own by animateColorAsState(if (selected) Color.White else c.toneAccent(FolderStyle.of(folderStyle).solid), tween(220), label = "chipicon")
+            com.nsa.notes.ui.FolderIcon(folderStyle, 20.dp, tint = own)
+        } else SvgIcon(icon, size = 18.dp, tint = fg, strokeWidth = strokeW)
         T(label, 15f, FontWeight.Normal, fg, maxLines = 1)
     }
 }
@@ -361,9 +363,9 @@ private fun EmptyNotes(filtered: Boolean) {
     val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val room = maxHeight - (if (typing) 0.dp else com.nsa.notes.ui.listBottomPad() + navBottom()) - 116.dp
-    val art = (room / 204.dp).coerceIn(0f, 1f)
+    val art = (room / 186.dp).coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize().padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = if (typing) 0.dp else com.nsa.notes.ui.listBottomPad() + navBottom()).fadeUp(250), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        if (art > 0.3f) Box(Modifier.size(220.dp * art, 204.dp * art).graphicsLayer { translationY = dy.dp.toPx() }) {
+        if (art > 0.3f) Box(Modifier.size(220.dp * art, 186.dp * art).graphicsLayer { translationY = dy.dp.toPx() }) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val k = size.width / 220f
                 val orange = Color(0xFFED6A23); val peach = Color(0xFFFFB98A); val brown = Color(0xFF5A3420)
@@ -393,7 +395,7 @@ private fun EmptyNotes(filtered: Boolean) {
                 drawCircle(peach, (5f + 1f * dot) * k, Offset(196f * k, 140f * k))
             }
         }
-        Column(Modifier.padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Display(if (filtered) "Nothing here" else "No notes yet", 24f, c.ink, lineHeight = 1.2f, letterSpacing = -0.6f, align = TextAlign.Center)
             T(if (filtered) "Try a different search or filter." else "Capture your first idea. Tap the + button to create a note.", 15f, FontWeight.Normal, c.ink2, Modifier.padding(top = 10.dp).widthIn(max = 260.dp), align = TextAlign.Center, lineHeight = 1.5f)
         }
@@ -403,24 +405,31 @@ private fun EmptyNotes(filtered: Boolean) {
 
 // ---------- notes list (folder / pinned / shared / locked / deleted) ----------
 
+/**
+ * [showFolder] is false when the list is a folder: its notes needn't repeat its name.
+ * [picked] is null unless notes are being selected; the back arrow is then a cross.
+ */
 @Composable
 fun NotesListScreen(
-    title: String, subtitle: String, notes: List<NoteEntity>, folders: List<FolderEntity>, settings: AppSettings,
-    emptyText: String, onBack: () -> Unit, onOpenNote: (Long) -> Unit, trailing: (@Composable () -> Unit)? = null,
+    title: String, notes: List<NoteEntity>, folders: List<FolderEntity>, settings: AppSettings,
+    emptyText: String, onBack: () -> Unit, onOpenNote: (Long) -> Unit, subtitle: String? = null, showFolder: Boolean = true,
+    picked: List<Long>? = null, onLongPress: ((Long) -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = N.c
     val folderById = remember(folders) { folders.associateBy { it.id } }
-    val sorted = remember(notes, settings.sortMode) { sortNotes(notes, settings.sortMode) }
+    val sorted = remember(notes) { sortNotes(notes) }
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val cols = columnsFor(maxWidth.value, settings)
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack).semantics { contentDescription = if (picked != null) "Cancel selection" else "Back" }, contentAlignment = Alignment.Center) {
+                        SvgIcon(if (picked != null) Ico.Close else Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f)
+                    }
                     Column(Modifier.weight(1f)) {
-                        T(subtitle, 13f, FontWeight.SemiBold, c.ink2)
                         Display(title, if (trailing != null) 24f else 28f, c.ink, lineHeight = 1.15f, letterSpacing = -0.8f)
+                        if (subtitle != null) T(subtitle, 13f, FontWeight.SemiBold, c.ink2)
                     }
                     trailing?.invoke()
                 }
@@ -431,11 +440,14 @@ fun NotesListScreen(
                             T(emptyText, 15f, FontWeight.Normal, c.ink2, Modifier.padding(top = 16.dp).widthIn(max = 260.dp), align = TextAlign.Center, lineHeight = 1.5f)
                         }
                     } else LazyVerticalStaggeredGrid(
-                        StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = 40.dp + navBottom()),
+                        StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize().then(if (picked != null) Modifier.clearBottom(84.dp + navBottom()) else Modifier),
+                        contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = (if (picked != null) 124.dp else 40.dp) + navBottom()),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 12.dp,
                     ) {
-                        items(sorted.size, key = { sorted[it].id }) { i -> val n = sorted[i]; NoteCard(n, folderById[n.folderId], settings.showPreviews, i, { onOpenNote(n.id) }) }
+                        items(sorted.size, key = { sorted[it].id }) { i ->
+                            val n = sorted[i]
+                            NoteCard(n, folderById[n.folderId], i, { onOpenNote(n.id) }, onLongClick = onLongPress?.let { { it(n.id) } }, showFolder = showFolder, selected = picked?.contains(n.id))
+                        }
                     }
                 }
             }
@@ -453,7 +465,6 @@ fun FoldersScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(folders, query) { folders.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) } }
     val counts = remember(notes) { notes.filter { !it.locked }.groupingBy { it.folderId }.eachCount() }
-    val lockedCount = notes.count { it.locked }
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -476,10 +487,7 @@ fun FoldersScreen(
                 }
                 items(shown.size, key = { "f${shown[it].id}" }) { i ->
                     val f = shown[i]
-                    FolderTile(f.name, FolderStyle.of(f.style), counts[f.id] ?: 0, 200 + i * 100, FolderStyle.iconOf(f.style)) { onOpenFolder("folder/${f.id}") }
-                }
-                if (query.isBlank() || "locked notes".contains(query.trim(), true)) item(key = "locked") {
-                    FolderTile("Locked notes", FolderStyle.Blue, lockedCount, 200 + shown.size * 100, Ico.LockShield) { onOpenFolder("list/locked") }
+                    FolderTile(f.name, f.style, counts[f.id] ?: 0, 200 + i * 100) { onOpenFolder("folder/${f.id}") }
                 }
                 val pinned = notes.count { it.pinned && !it.locked }; val shared = notes.count { it.sharedAt != null && !it.locked }
                 item(span = StaggeredGridItemSpan.FullLine) {
@@ -500,9 +508,9 @@ fun FoldersScreen(
 }
 
 @Composable
-private fun FolderTile(name: String, st: FolderStyle, count: Int, delay: Int, icon: String = st.icon, onClick: () -> Unit) {
+private fun FolderTile(name: String, style: String, count: Int, delay: Int, onClick: () -> Unit) {
     val c = N.c
-    val accent = c.toneAccent(st.accent)
+    val st = FolderStyle.of(style)
     Box(
         Modifier.fadeUp(delay).fillMaxWidth().height(92.dp).clip(RoundedCornerShape(24.dp)).background(c.tone(st.bg)).pressable(onClick = onClick),
     ) {
@@ -510,7 +518,7 @@ private fun FolderTile(name: String, st: FolderStyle, count: Int, delay: Int, ic
         Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp).defaultMin(28).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = if (c.dark) 0.14f else 0.7f)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             T(count.toString(), 12f, FontWeight.Normal, c.ink)
         }
-        Box(Modifier.padding(start = 16.dp, top = 16.dp).size(36.dp), contentAlignment = Alignment.Center) { SvgIcon(icon, size = 30.dp, tint = if (st.key == "personal" || st.key == "travel") c.toneAccent(Color(0xFFED6A23)) else accent, strokeWidth = 1.9f) }
+        Box(Modifier.padding(start = 16.dp, top = 16.dp).size(36.dp), contentAlignment = Alignment.Center) { com.nsa.notes.ui.FolderIcon(style, 32.dp) }
         T(name, 17f, FontWeight.Normal, c.ink, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp), letterSpacing = -0.3f, maxLines = 1)
         SvgIcon(Ico.ChevronRight, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 16.dp), size = 18.dp, tint = c.ink, strokeWidth = 2.6f)
     }
@@ -540,20 +548,89 @@ private fun CollectionCard(title: String, count: Int, bg: Color, icon: String, t
 @Composable
 fun TrashScreen(
     trash: List<NoteEntity>, folders: List<FolderEntity>, settings: AppSettings, onBack: () -> Unit,
-    onRestore: (Long) -> Unit, onDelete: (Long) -> Unit, onEmpty: () -> Unit, onOpened: () -> Unit = {},
+    onRecover: (List<Long>) -> Unit, onDelete: (List<Long>) -> Unit, onEmpty: () -> Unit, onOpened: () -> Unit = {},
 ) {
     val c = N.c
     androidx.compose.runtime.LaunchedEffect(Unit) { onOpened() }
-    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
-    var confirmEmpty by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var tapped by rememberSaveable { mutableStateOf<Long?>(null) }
+    var menu by rememberSaveable { mutableStateOf(false) }
+    var confirmAll by rememberSaveable { mutableStateOf(false) }
+    var confirmPicked by rememberSaveable { mutableStateOf(false) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf(listOf<Long>()) }
+    val picked = remember(chosen, trash) { chosen.filter { id -> trash.any { it.id == id } } }   // a note may leave the trash meanwhile
+    val stop = { selecting = false; chosen = emptyList() }
+    val toggle = { id: Long -> chosen = if (id in picked) picked - id else picked + id }
+    androidx.compose.runtime.LaunchedEffect(trash.isEmpty()) { if (trash.isEmpty()) stop() }
+    com.nsa.notes.PlatformBackHandler(selecting) { stop() }
     Box(Modifier.fillMaxSize()) {
-        NotesListScreen(
-            "Recently deleted", "Removed after 30 days", trash, folders, settings, "Nothing in the trash.", onBack, { selected = it },
-            trailing = if (trash.isNotEmpty()) ({
-                Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(c.peach).pressable { confirmEmpty = true }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T("Empty", 14f, FontWeight.Bold, c.danger) }
-            }) else null,
+        // The cards' usual menu (pin, lock, share…) is not for deleted notes: a long press starts selecting instead.
+        androidx.compose.runtime.CompositionLocalProvider(LocalNoteActions provides null) {
+            NotesListScreen(
+                "Recently deleted", trash, folders, settings, "Nothing in the trash.", { if (selecting) stop() else onBack() }, { if (selecting) toggle(it) else tapped = it },
+                subtitle = if (selecting) "Select notes" else "Removed after 30 days",
+                picked = if (selecting) picked else null, onLongPress = { if (selecting) toggle(it) else { selecting = true; chosen = listOf(it) } },
+                trailing = when {
+                    trash.isEmpty() -> null
+                    selecting -> ({
+                        Box(
+                            Modifier.height(44.dp).defaultMinSize(minWidth = 44.dp).clip(CircleShape).background(c.peach).padding(horizontal = 14.dp).clearAndSetSemantics { contentDescription = "${picked.size} selected" },
+                            contentAlignment = Alignment.Center,
+                        ) { T("${picked.size}", 16f, FontWeight.Bold, c.accentDark) }
+                    })
+                    else -> ({
+                        Box(Modifier.size(44.dp).pressable { menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                    })
+                },
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            selecting, Modifier.align(Alignment.BottomCenter),
+            enter = androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 2 },
+            exit = androidx.compose.animation.fadeOut(tween(150)) + androidx.compose.animation.slideOutVertically(tween(200)) { it / 2 },
+        ) {
+            Row(
+                Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, bottom = 24.dp + navBottom()).widthIn(max = 480.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TrashButton("Recover", Ico.RestoreFromTrash, c.accentDark, c.accent, picked.isNotEmpty(), Modifier.weight(1f)) { onRecover(picked); stop() }
+                TrashButton("Delete", Ico.DeleteOutlined, c.danger, c.danger, picked.isNotEmpty(), Modifier.weight(1f)) { confirmPicked = true }
+            }
+        }
+        com.nsa.notes.ui.NoteMenu(
+            menu, com.nsa.notes.ui.titleBarTop() + 54.dp,
+            listOf(
+                com.nsa.notes.ui.MenuItem(Ico.CheckCircle, "Select") { menu = false; selecting = true },
+                com.nsa.notes.ui.MenuItem(Ico.Trash, "Delete all", destructive = true) { menu = false; confirmAll = true },
+            ),
+            onDismiss = { menu = false },
         )
-        com.nsa.notes.ui.ConfirmDialog(selected != null, "Restore this note to your notes?", "Restore", { selected?.let(onRestore); selected = null }, { selected = null }, destructive = false)
-        com.nsa.notes.ui.ConfirmDialog(confirmEmpty, "Permanently delete all notes in the trash?", "Delete", { onEmpty(); confirmEmpty = false }, { confirmEmpty = false })
+        com.nsa.notes.ui.ConfirmDialog(tapped != null, "Recover this note to your notes?", "Recover", { tapped?.let { onRecover(listOf(it)) }; tapped = null }, { tapped = null }, destructive = false)
+        com.nsa.notes.ui.ConfirmDialog(confirmAll, "Permanently delete all notes in the trash?", "Delete", { onEmpty(); confirmAll = false }, { confirmAll = false })
+        com.nsa.notes.ui.ConfirmDialog(
+            confirmPicked, if (picked.size == 1) "Permanently delete this note?" else "Permanently delete these ${picked.size} notes?", "Delete",
+            { confirmPicked = false; onDelete(picked); stop() }, { confirmPicked = false },
+        )
     }
 }
+
+/** Outline only; the notes scrolling behind it fade out first, see [clearBottom]. */
+@Composable
+private fun TrashButton(label: String, icon: String, color: Color, line: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ink = if (enabled) color else color.copy(alpha = .4f)
+    Row(
+        modifier.height(56.dp).clip(CircleShape).border(1.5.dp, if (enabled) line else line.copy(alpha = .3f), CircleShape).pressable(enabled = enabled, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SvgIcon(icon, size = 22.dp, tint = ink)
+        T(label, 16f, FontWeight.Medium, ink, maxLines = 1)
+    }
+}
+
+/** Leaves the last [height] empty for floating buttons, fading what scrolls into it. */
+private fun Modifier.clearBottom(height: androidx.compose.ui.unit.Dp): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val end = size.height - height.toPx()
+        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = end - 36.dp.toPx(), endY = end), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }

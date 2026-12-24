@@ -5,7 +5,7 @@ import kotlin.random.Random
 
 /** Two gentle nudges a day, each at a random minute inside its window. */
 object ReminderCopy {
-    /** Window start/end in minutes after midnight: morning 8:00-10:30, evening 18:30-21:00. */
+    /** Window start/end in minutes after midnight: morning 8:00-10:30, evening 18:30-21:00. Internal only, never shown in the app. */
     fun window(slot: Int): IntRange = if (slot == 0) 480..630 else 1110..1260
     fun randomMinute(slot: Int): Int = Random.nextInt(window(slot).first, window(slot).last + 1)
 
@@ -23,6 +23,9 @@ object ReminderCopy {
         "Don't forget" to "Save that thing you want to remember tomorrow.",
         "Quick note?" to "Capture a win from today, big or small.",
     )
+    /** What "Send a test reminder" shows: it says it is a test, so nobody takes it for the real one. */
+    val test = "Notes Test Notification" to "Hi this is a test notification from Notes app"
+
     /** First name of the signed-in user, set by the app so reminders can greet them. */
     var userName: String = ""
     private fun first() = userName.trim().substringBefore(' ')
@@ -35,9 +38,11 @@ object ReminderCopy {
 }
 
 interface ReminderController {
-    /** Asks for notification permission if needed, then schedules; [onResult] says whether reminders are on. */
-    fun enable(onResult: (Boolean) -> Unit)
+    /** Asks for notification permission if needed, then schedules the chosen ones; [onResult] says whether reminders are on. */
+    fun enable(morning: Boolean, evening: Boolean, onResult: (Boolean) -> Unit)
     fun disable()
+    /** Shows a test notification right away. */
+    fun test(onResult: (Boolean) -> Unit)
 }
 
 @Composable

@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.mutableIntStateOf
@@ -235,6 +237,8 @@ fun EditorScreen(
     load: suspend (Long) -> NoteEntity?, save: suspend (NoteEntity) -> Long,
     onTrash: (Long) -> Unit, onDuplicate: (Long) -> Unit, onShared: (Long) -> Unit, toast: (String) -> Unit, onExport: (Long) -> Unit = {},
     onCreateFolder: (String, String, (Long) -> Unit) -> Unit = { _, _, _ -> }, notes: List<NoteEntity> = emptyList(), onEdit: () -> Unit = {}, onViewImage: (List<String>, Int) -> Unit = { _, _ -> },
+    /** Asks the app to lock or unlock the saved note; the first lock of all goes through the setup pages. */
+    onLock: (Long, Boolean) -> Unit = { _, _ -> },
 ) {
     val viewOnly = LocalEditorEmbedded.current
     val c = N.c
@@ -561,6 +565,18 @@ fun EditorScreen(
         platformShareText((n.title.ifBlank { "Note" }) + "\n\n" + NoteBody.plain(n.body))
         if (id != 0L) onShared(id)
     }
+    var shot by remember { mutableStateOf<NoteShot?>(null) }   // set while the note is being turned into a picture
+    fun shareAsImage() {
+        if (shot != null) return
+        // Copies, so typing meanwhile can't change the picture. Empty lines at the end are left out.
+        val body = lines.toList().dropLastWhile { it.kind.isText && it.text.isBlank() }.mapIndexed { i, l -> l.toBlock().toLine(i.toLong()) }
+        if (body.isEmpty() && title.isBlank()) { toast("Write something first"); return }
+        val heading = title.trim(); val color = colorKey
+        scope.launch {
+            val pictures = body.filter { it.kind == Kind.Image }.map { it.text }.distinct().mapNotNull { n -> com.nsa.notes.data.loadStoredImage(n, 1200)?.let { n to it } }.toMap()
+            shot = NoteShot(heading, body, color, pictures)
+        }
+    }
     fun elementMenuItems(el: Line): List<MenuItem> = buildList {
         if (el.kind == Kind.Image) {
             add(MenuItem(Ico.Image, "View") { val names = imageNames(); onViewImage(names, names.indexOf(el.text).coerceAtLeast(0)); elementMenu = null })
@@ -649,7 +665,7 @@ fun EditorScreen(
                         Modifier.height(40.dp).shadow(7.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !rearrange && !viewOnly) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SvgIcon(FolderStyle.iconOf(folder.style), size = 18.dp, tint = c.ink, strokeWidth = 2f)
+                        com.nsa.notes.ui.FolderIcon(folder.style, 20.dp)
                         T(folder.name, 15f, FontWeight.Normal, c.ink)
                         if (!viewOnly) SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
@@ -776,30 +792,38 @@ fun EditorScreen(
             listOf(
                 MenuItem(Ico.Pin, if (pinned) "Unpin note" else "Pin note") { pinned = !pinned; menu = false; toast(if (pinned) "Note pinned" else "Note unpinned") },
                 MenuItem(Ico.Share, "Share") { menu = false; shareSheet = true },
-                MenuItem(Ico.Lock, if (locked) "Unlock note" else "Lock note") { locked = !locked; menu = false; toast(if (locked) "Locked. Find it in Folders > Locked notes" else "Note unlocked") },
+                MenuItem(Ico.Lock, if (locked) "Unlock note" else "Lock note") {
+                    menu = false
+                    scope.launch {
+                        focusManager.clearFocus(); if (unsaved()) persist()   // a new note has to exist before it can be locked
+                        if (id == 0L) toast("Write something first") else onLock(id, !locked)
+                    }
+                },
                 MenuItem(Ico.Trash, "Delete note", destructive = true) { menu = false; confirmDelete = true },
             ),
             onDismiss = { menu = false },
         )
         NoteMenu(
             folderMenu, com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - 2.dp,
-            folders.map { f -> MenuItem(FolderStyle.iconOf(f.style), f.name) { folderId = f.id; folderMenu = false } } +
+            folders.map { f -> MenuItem("", f.name, folderStyle = f.style) { folderId = f.id; folderMenu = false } } +
                 MenuItem(Ico.PlusIcon, "New folder") { folderMenu = false; newFolderDialog = true },
             onDismiss = { folderMenu = false },
         )
         NewFolderDialog(newFolderDialog, { n, st -> newFolderDialog = false; onCreateFolder(n, st) { fid -> folderId = fid } }, { newFolderDialog = false })
         ColorSheet(colorSheet, colorKey, { colorKey = it }, { colorSheet = false })
-        val imgs = imageNames()
         ActionSheet(
             shareSheet, "Share note", { shareSheet = false },
             listOf(
                 MenuItem(Ico.ShareText, "Share as text") { shareSheet = false; shareNote() },
-                MenuItem(Ico.ShareImage, if (imgs.isEmpty()) "Share images (none in this note)" else "Share images (${imgs.size})") {
-                    shareSheet = false
-                    if (imgs.isEmpty()) toast("This note has no images") else { com.nsa.notes.data.platformShareImages(imgs); if (id != 0L) onShared(id) }
-                },
+                MenuItem(Ico.ShareImage, "Share as image") { shareSheet = false; shareAsImage() },
             ),
         )
+        shot?.let { sh ->
+            NotePicture(sh) { ok ->
+                shot = null
+                if (!ok) toast("Couldn't make the image. Please try again.") else if (id != 0L) onShared(id)
+            }
+        }
         androidx.compose.animation.AnimatedVisibility(drawing != null, enter = androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(tween(300)) { it / 10 }, exit = androidx.compose.animation.fadeOut(tween(160))) {
             val target = drawing
             val existing = target?.let { lines.getOrNull(it) }?.takeIf { it.kind == Kind.Drawing }
@@ -821,6 +845,72 @@ fun EditorScreen(
             onConfirm = { confirmDelete = false; gone = true; closing = true; scope.launch { if (id != 0L) onTrash(id); onClose() } }, onDismiss = { confirmDelete = false },
         )
     }
+    }
+}
+
+/** What goes into the picture of a note. */
+private class NoteShot(val title: String, val body: List<Line>, val colorKey: String, val pictures: Map<String, androidx.compose.ui.graphics.ImageBitmap>)
+
+private const val ShotWidth = 390          // phone width, so the picture looks like the note on a phone
+private const val ShotPixels = 20_000_000f // very long notes get a smaller scale instead of running out of memory
+private const val ShotMaxSide = 60_000f    // the tallest a JPEG can be is about 65,000
+private const val ShotStrip = 2048         // graphics chips can't draw one very tall picture, so it is made in strips
+
+/** Lays the whole note out off screen, draws it into a picture and opens the share sheet. Nothing shows on the page. */
+@Composable
+private fun NotePicture(shot: NoteShot, onDone: (Boolean) -> Unit) {
+    val c = N.c
+    var scale by remember { mutableStateOf(3f) }
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var strip by remember { mutableStateOf(-1) }   // the strip being drawn
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    LaunchedEffect(shot) {
+        suspend fun frames(n: Int) = repeat(n) { androidx.compose.runtime.withFrameNanos { } }
+        val ok = try {
+            frames(3)
+            val tall = size.height / scale   // in dp
+            val fit = minOf(3f, kotlin.math.sqrt(ShotPixels / (ShotWidth * tall)), ShotMaxSide / tall)
+            if (fit < scale) { scale = fit; frames(3) }
+            val full = size
+            val picture = com.nsa.notes.data.TallPicture(full.width, full.height)
+            // One strip per pass: once Android has turned a strip into a bitmap it forgets what was inside, so the next needs a fresh drawing.
+            for (i in 0 until (full.height + ShotStrip - 1) / ShotStrip) { strip = i; frames(2); picture.add(layer.toImageBitmap(), i * ShotStrip) }
+            picture.share(shot.title)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            com.nsa.notes.CrashReporter.record("share note as image", e); false
+        }
+        onDone(ok)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(scale, 1f), LocalEditorEmbedded provides true, LocalReadyImages provides shot.pictures,
+    ) {
+        val tint = if (shot.colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(shot.colorKey).bg).copy(alpha = 0.7f)
+        Column(
+            Modifier.clearAndSetSemantics { }
+                .layout { m, _ ->
+                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixedWidth(ShotWidth.dp.roundToPx()))
+                    size = androidx.compose.ui.unit.IntSize(p.width, p.height)
+                    layout(0, 0) { p.place(0, 0) }
+                }
+                .drawWithContent {
+                    // Drawn into the strip only, never on screen.
+                    val h = this.size.height.toInt(); val w = this.size.width.toInt(); val top = strip * ShotStrip
+                    if (top in 0 until h) layer.record(androidx.compose.ui.unit.IntSize(w, minOf(ShotStrip, h - top))) {
+                        drawContext.canvas.save(); drawContext.canvas.translate(0f, -top.toFloat())
+                        this@drawWithContent.drawContent()
+                        drawContext.canvas.restore()
+                    }
+                }
+                .drawBehind {
+                    drawRect(c.bg); drawRect(Brush.verticalGradient(listOf(c.blobE, c.bg.copy(alpha = 0f)), 0f, 460.dp.toPx())); drawRect(tint)
+                }
+                .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 36.dp),
+        ) {
+            if (shot.title.isNotEmpty()) T(shot.title, 30f, FontWeight.Medium, c.ink, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
+            if (shot.body.isNotEmpty()) Column(Modifier.padding(top = if (shot.title.isEmpty()) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                shot.body.forEach { l -> androidx.compose.runtime.key(l.id) { LineRow(l, false, remember { FocusRequester() }, false, false, {}, {}, { false }, {}) } }
+            }
+        }
     }
 }
 

@@ -35,6 +35,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Notes uses Face ID to open your locked notes.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Notes saves pictures you download from a note to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

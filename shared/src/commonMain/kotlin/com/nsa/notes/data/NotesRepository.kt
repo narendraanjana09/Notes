@@ -29,7 +29,7 @@ class NotesRepository(private val db: NotesDatabase, private val onRemoved: susp
 
     suspend fun moveToTrash(id: Long) = notes.get(id)?.let { notes.update(it.copy(deletedAt = nowMillis(), pinned = false)) }
     suspend fun restore(id: Long) = notes.get(id)?.let { notes.update(it.copy(deletedAt = null, updatedAt = nowMillis())) }
-    suspend fun deleteForever(id: Long) { notes.get(id)?.let { onRemoved(listOf(it.createdAt)) }; notes.deleteForever(id) }
+    suspend fun deleteForever(ids: List<Long>) { onRemoved(ids.mapNotNull { notes.get(it)?.createdAt }); ids.forEach { notes.deleteForever(it) } }
     suspend fun emptyTrash() { onRemoved(notes.all().filter { it.deletedAt != null }.map { it.createdAt }); notes.emptyTrash() }
     /** Recently deleted notes are removed for good once they are [TRASH_DAYS] days old; returns how many went. */
     suspend fun purgeExpiredTrash(): Int {

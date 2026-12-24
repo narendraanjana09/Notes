@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +41,7 @@ actual fun rememberImagePicker(onPicked: (List<String>) -> Unit): () -> Unit {
             if (names.isNotEmpty()) onPicked(names)
         }
     }
-    return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    return { LockSession.allowTrip(); launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
 actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispatchers.IO) {
@@ -71,6 +72,41 @@ actual fun platformShareImages(names: List<String>) {
     val chooser = android.content.Intent.createChooser(send, null)
     if (ctx !is android.app.Activity) chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     ctx.startActivity(chooser)
+}
+
+/** Not in the cache folder: Android empties that when storage is low, even while another app is still reading the picture. */
+private fun sharedDir() = File(AndroidContext.app.filesDir, "shared")
+actual fun clearSharedPictures() { sharedDir().deleteRecursively() }
+
+actual class TallPicture actual constructor(width: Int, height: Int) {
+    private val sheet = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    private val canvas = android.graphics.Canvas(sheet)
+
+    actual fun add(strip: ImageBitmap, top: Int) {
+        val b = strip.asAndroidBitmap()
+        // Strips come from the graphics chip; only an ordinary copy can be drawn into the sheet.
+        val soft = if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false)
+        canvas.drawBitmap(soft, 0f, top.toFloat(), null)
+        if (soft !== b) soft.recycle()
+        b.recycle()
+    }
+
+    actual suspend fun share(title: String): Boolean {
+        val file = withContext(Dispatchers.IO) {
+            clearSharedPictures()
+            File(sharedDir().also { it.mkdirs() }, pictureFileName(title)).also { f -> f.outputStream().use { sheet.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+        }
+        sheet.recycle()
+        val ctx = AndroidContext.activity ?: AndroidContext.app
+        val uri = androidx.core.content.FileProvider.getUriForFile(AndroidContext.app, AndroidContext.app.packageName + ".files", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/jpeg").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(null, uri)   // lets the share sheet itself read it, for the preview
+        val chooser = android.content.Intent.createChooser(send, null)
+        if (ctx !is android.app.Activity) chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(chooser)
+        return true
+    }
 }
 
 actual suspend fun loadStoredImage(name: String, maxDim: Int): ImageBitmap? = withContext(Dispatchers.IO) {
@@ -106,7 +142,7 @@ actual fun rememberFileExporter(): (name: String, bytes: ByteArray) -> Unit {
             runCatching { AndroidContext.app.contentResolver.openOutputStream(uri)?.use { it.write(data) } }
         }
     }
-    return { name, bytes -> pending[0] = bytes; launcher.launch(name) }
+    return { name, bytes -> pending[0] = bytes; LockSession.allowTrip(); launcher.launch(name) }
 }
 
 @Composable

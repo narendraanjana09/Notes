@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.input.pointer.pointerInput
+import com.nsa.notes.data.LockMethod
 import com.nsa.notes.data.platformOpenUrl
 import com.nsa.notes.data.platformShareText
 import com.nsa.notes.ui.N
@@ -47,6 +49,7 @@ import com.nsa.notes.ui.Toast
 import com.nsa.notes.ui.navBottom
 import com.nsa.notes.ui.screens.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private val Tabs = Nav.Tabs
 private fun depth(route: String) = when (route) { "home", "folders", "profile" -> 1; else -> 2 }
@@ -79,6 +82,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val busy by vm.busy.collectAsState()
     val migrating by vm.migrating.collectAsState()
     val askSync by vm.askSync.collectAsState()
+    val confirmName by vm.confirmName.collectAsState()
     var toast by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var newFolder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -87,19 +91,85 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val pickBackup = com.nsa.notes.data.rememberFileImporter { vm.importBackup(it) }
     val reminders = com.nsa.notes.data.rememberReminderController()
     val setNotif: (Boolean) -> Unit = { on ->
-        if (on) reminders.enable { ok -> if (ok) vm.setNotifications(true) else { vm.setNotifications(false); vm.toast("Allow notifications in system settings to get reminders") } }
+        if (on) reminders.enable(s.morningReminder, s.eveningReminder) { ok -> if (ok) vm.setNotifications(true) else { vm.setNotifications(false); vm.toast("Allow notifications in system settings to get reminders") } }
         else { reminders.disable(); vm.setNotifications(false) }
     }
-    LaunchedEffect(s.notifications, s.onboardingDone) {
+    LaunchedEffect(s.notifications, s.morningReminder, s.eveningReminder, s.onboardingDone) {
         if (s.onboardingDone) {
-            if (s.notifications) reminders.enable { ok -> if (!ok) vm.setNotifications(false) } else reminders.disable()
+            if (s.notifications) reminders.enable(s.morningReminder, s.eveningReminder) { ok -> if (!ok) vm.setNotifications(false) } else reminders.disable()
         }
     }
-    val doExport: () -> Unit = { vm.exportBackup { b -> saveFile("notes-backup-${com.nsa.notes.data.dateStamp()}.zip", b) } }
+    var detail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // A reminder switched on needs permission first; without it the switch stays off.
+    val setReminders: (Boolean, Boolean) -> Unit = { m, e ->
+        if (!m && !e) vm.setReminders(false, false)
+        else reminders.enable(m, e) { ok -> if (ok) vm.setReminders(m, e) else vm.toast("Allow notifications in system settings to get reminders") }
+    }
+
+    // ---- locked notes ----
+    val auth = com.nsa.notes.data.rememberDeviceAuth()
+    val unlocked by vm.unlocked.collectAsState()
+    /** The note waiting to be locked while its owner chooses how, or 0. */
+    var lockNote by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0L) }
+    /** What happens after the setup or unlock pages: "note", "list", "change", "export" or "readable". */
+    var lockNext by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val leaveLockPages = { while (nav.top.startsWith("lock/") && nav.stack.size > 1) nav.pop() }
+    val runExport: (String) -> Unit = { kind ->
+        if (kind == "export") vm.exportBackup { b -> saveFile("notes-backup-${com.nsa.notes.data.dateStamp()}.zip", b) }
+        else vm.exportReadable { b -> saveFile("my-notes-data-${com.nsa.notes.data.dateStamp()}.zip", b) }
+    }
+    val afterUnlock: () -> Unit = {
+        leaveLockPages()
+        when (lockNext) {
+            "list" -> { vm.setUnlocked(true); nav.push("list/locked") }
+            "change" -> nav.push(if (s.lockMethod == LockMethod.Password) "lock/password" else "lock/setup")
+            "export", "readable" -> runExport(lockNext)
+        }
+    }
+    /** The "Confirm it's you" card, while it is up. */
+    var authAsk by remember { mutableStateOf<com.nsa.notes.ui.AuthRequest?>(null) }
+    val askPhone: (() -> Unit) -> Unit = { then ->
+        if (!auth.hasScreenLock()) vm.toast(if (s.lockMethod == LockMethod.Phone) "Turn your phone's screen lock back on to open locked notes" else "Set up a screen lock on your phone first, or create a password")
+        else authAsk = com.nsa.notes.ui.AuthRequest(false, then)
+    }
+    val askBiometrics: (() -> Unit) -> Unit = { then -> authAsk = com.nsa.notes.ui.AuthRequest(true, then) }
+    /** Confirms who is holding the phone, then goes on with [next]. */
+    val confirmThen: (String) -> Unit = { next ->
+        lockNext = next
+        when (s.lockMethod) {
+            LockMethod.None -> afterUnlock()
+            LockMethod.Phone -> askPhone(afterUnlock)
+            LockMethod.Password -> nav.push("lock/unlock")
+        }
+    }
+    val openLocked: () -> Unit = {
+        // Notes locked before there was a lock (or on another device) need one chosen first.
+        if (s.lockMethod == LockMethod.None && notes.any { it.locked }) { lockNote = 0; lockNext = "list"; nav.push("lock/setup") } else confirmThen("list")
+    }
+    val lockSetupDone: () -> Unit = {
+        leaveLockPages()
+        when (lockNext) {
+            "note" -> {
+                val id = lockNote; lockNote = 0
+                if (detail == id.toString()) detail = null
+                if (nav.top.startsWith("editor/")) nav.pop()
+                vm.lockQuietly(id); nav.push("lock/done")
+            }
+            "list" -> { vm.setUnlocked(true); nav.push("list/locked") }
+            else -> vm.toast("Your lock was updated")
+        }
+    }
+    val setLock: (Long, Boolean) -> Unit = { id, lock ->
+        if (lock && s.lockMethod == LockMethod.None) { lockNote = id; lockNext = "note"; nav.push("lock/setup") }
+        else {
+            if (lock) { if (detail == id.toString()) detail = null; if (nav.top.startsWith("editor/")) nav.pop() }
+            vm.setLocked(id, lock)
+        }
+    }
+    val doExport: () -> Unit = { if (notes.any { it.locked }) confirmThen("export") else runExport("export") }
     val doImport: () -> Unit = { pickBackup() }
     var prev by remember { mutableStateOf(nav.top) }
 
-    var detail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     var picture by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }   // a note's picture, shown over the whole window
 
@@ -133,7 +203,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         var homeFolder by remember { mutableStateOf<Long?>(null) }
         val noteActions = androidx.compose.runtime.remember(vm) {
             com.nsa.notes.ui.screens.NoteActions(
-                pin = { vm.setPinned(it.id, !it.pinned) }, lock = { vm.setLocked(it.id, !it.locked) }, duplicate = { vm.duplicate(it.id) },
+                pin = { vm.setPinned(it.id, !it.pinned) }, lock = { setLock(it.id, !it.locked) }, duplicate = { vm.duplicate(it.id) },
                 share = { n -> platformShareText((n.title.ifBlank { "Note" }) + "\n\n" + com.nsa.notes.data.NoteBody.plain(n.body)); vm.markShared(n.id) },
                 delete = { n -> vm.trashNote(n.id); if (detail == n.id.toString()) detail = null },
             )
@@ -145,7 +215,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                 val from = initialState; val to = targetState
                 val ease = com.nsa.notes.ui.Out5
                 val slide = tween<androidx.compose.ui.unit.IntOffset>(420, easing = ease)
-                val forward = depth(to) > depth(from) || to == "welcome" || to == "onboarding" || from == "splash"
+                val forward = depth(to) > depth(from) || nav.stack.getOrNull(nav.stack.lastIndex - 1) == from || (from.startsWith("lock/") && (to == "lock/done" || to == "list/locked")) || to == "welcome" || to == "onboarding" || from == "splash"
                 when {
                     from == "intro" -> (fadeIn(tween(420)) + scaleIn(tween(520, easing = ease), 1.04f) togetherWith fadeOut(tween(200))).apply { targetContentZIndex = 1f }
                     // Onboarding pages: new page fades + slides in from the right, old one fades + slides out to the left; going back mirrors it.
@@ -183,7 +253,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                     route == "home" && wideNav -> {
                         // Large windows: notes list on the left, the open note on the right (list-detail).
                         val firstId = notes.firstOrNull { !it.locked }?.id
-                        val sel = detail ?: firstId?.toString()
+                        val sel = detail?.takeIf { d -> notes.none { it.locked && it.id.toString() == d } } ?: firstId?.toString()
                                                 Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(0.45f).fillMaxHeight()) {
                                 androidx.compose.runtime.CompositionLocalProvider(com.nsa.notes.ui.screens.LocalListPane provides true) { HomeScreen(notes, folders, s, { detail = it.toString() }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") }, showFab = !railFab, onFolderFilter = { homeFolder = it }) }
@@ -197,7 +267,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                                         EditorScreen(
                                             sel.toLongOrNull(), null, folders, { detail = null }, vm::loadNote, vm::saveNote,
                                             { vm.trashNote(it); detail = null }, vm::duplicate, vm::markShared, { vm.toast(it) }, { nid -> vm.exportBackup(nid) { b -> saveFile("note-$nid-${com.nsa.notes.data.dateStamp()}.zip", b) } },
-                                            { n, st, cb -> vm.addFolder(n, st, cb) }, notes, onEdit = { detail = sel; nav.push("editor/$sel") }, onViewImage = { names, at -> picture = names to at },
+                                            { n, st, cb -> vm.addFolder(n, st, cb) }, notes, onEdit = { detail = sel; nav.push("editor/$sel") }, onViewImage = { names, at -> picture = names to at }, onLock = setLock,
                                         )
                                     }
                                 }
@@ -207,14 +277,29 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                     route == "home" -> HomeScreen(notes, folders, s, { detail = it.toString(); nav.push("editor/$it") }, { f -> nav.push(if (f != null) "editor/new/$f" else "editor/new") }, showFab = !railFab, onFolderFilter = { homeFolder = it })
                     route == "folders" -> FoldersScreen(folders, notes, trash.size, { nav.push(it) }, { newFolder = true }, showFab = !railFab)
                     route == "profile" -> ProfileScreen(
-                        s, { nav.push("editprofile") }, { nav.push("settings") }, { nav.push("about") }, { nav.push("welcome") }, { confirmSignOut = true },
+                        s, { nav.push("editprofile") }, vm::setViewMode, { nav.push("about") }, { nav.push("welcome") }, { confirmSignOut = true },
                         vm::setTheme, setNotif, vm::setAutoSync, { confirmClear = true }, { nav.push("data") },
-                        { platformOpenUrl("mailto:support@notesapp.example") }, { platformOpenUrl("https://play.google.com/store/apps/details?id=com.nsa.notes") }, { platformShareText("Check out Notes \u2014 a calm, private notes app.\nhttps://play.google.com/store/apps/details?id=com.nsa.notes") },
+                        { nav.push("reminders") }, openLocked,
+                        // New users have no lock to change. Once one is set up this stays, whether or not any note is locked.
+                        if (s.lockMethod != LockMethod.None) ({ lockNote = 0; confirmThen("change") }) else null,
+                        { platformOpenUrl("mailto:support@notesapp.example") }, { com.nsa.notes.data.platformRateApp(vm::toast) }, { platformShareText("Check out Notes \u2014 a calm, private notes app.\nhttps://play.google.com/store/apps/details?id=com.nsa.notes") },
                     )
-                    route == "editprofile" -> EditProfileScreen(s, { nav.pop() }, { vm.setUserName(it); vm.toast("Profile updated"); nav.pop() }, { vm.toast("Coming soon") })
-                    route == "data" -> DataTransferScreen({ nav.pop() }, doExport, doImport, { vm.exportReadable { b -> saveFile("my-notes-data-${com.nsa.notes.data.dateStamp()}.zip", b) } })
-                    route == "about" -> AboutScreen({ nav.pop() }, { vm.toast("You're on the latest version") }, { vm.toast("Terms of Service") }, { platformOpenUrl("https://narendraanjana09.github.io/Notes/privacy.html") })
-                    route == "settings" -> NotesSettingsScreen(s, { nav.pop() }, vm::setViewMode, vm::setSortMode, vm::setShowPreviews, { nav.push("data") }, { vm.toast("Cache cleared") }, { confirmClear = true })
+                    route == "editprofile" -> EditProfileScreen(s, { nav.pop() }, { name, photo -> vm.setUserName(name); vm.setUserPhoto(photo); vm.toast("Profile updated"); nav.pop() })
+                    route == "reminders" -> com.nsa.notes.ui.screens.RemindersScreen(s, { nav.pop() }, setReminders, { reminders.test { ok -> vm.toast(if (ok) "Notification Sent" else "Allow notifications in system settings to get reminders") } })
+                    route == "whatsnew" -> com.nsa.notes.ui.screens.WhatsNewScreen(com.nsa.notes.data.platformAppVersion) { nav.pop() }
+                    route == "terms" -> com.nsa.notes.ui.screens.TermsScreen { nav.pop() }
+                    route == "data" -> DataTransferScreen({ nav.pop() }, doExport, doImport, { if (notes.any { it.locked }) confirmThen("readable") else runExport("readable") })
+                    route == "about" -> AboutScreen({ nav.pop() }, { nav.push("whatsnew") }, { nav.push("terms") }, { platformOpenUrl("https://narendraanjana09.github.io/Notes/privacy.html") })
+                    route == "lock/setup" -> com.nsa.notes.ui.screens.LockSetupScreen(lockNext == "note", { nav.pop() }, { askPhone { vm.usePhoneLock(lockSetupDone) } }, { nav.push("lock/password") })
+                    route == "lock/password" -> com.nsa.notes.ui.screens.SetPasswordScreen(
+                        lockNext == "change" && s.lockMethod == LockMethod.Password, { nav.pop() },
+                        { pw, hint -> vm.usePassword(pw, hint, lockSetupDone) }, { askPhone { vm.usePhoneLock(lockSetupDone) } },
+                    )
+                    route == "lock/unlock" -> com.nsa.notes.ui.screens.UnlockScreen(
+                        true, s.lockHint, when (lockNext) { "change" -> "Enter your current password first."; "list" -> "Enter your password to view your locked notes."; else -> "Your locked notes are part of this copy. Enter your password to go on." },
+                        remember { if (lockNext != "change" && auth.hasBiometrics()) auth.kind() else null }, { nav.pop() }, { pw, r -> vm.checkPassword(pw, r) }, { askBiometrics(afterUnlock) }, {}, afterUnlock,
+                    )
+                    route == "lock/done" -> com.nsa.notes.ui.screens.NoteLockedScreen({ nav.pop() }, { nav.pop(); openLocked() })
                     route.startsWith("editor/") -> {
                         val parts = route.removePrefix("editor/").split("/")
                         val id = parts[0].toLongOrNull()
@@ -222,18 +307,18 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                         EditorScreen(
                             id, folder, folders, { nav.pop() }, vm::loadNote, { n -> vm.saveNote(n).also { if (id == null) detail = it.toString() } },   // a new note is the one shown beside the list afterwards
                             { if (detail == it.toString()) detail = null; vm.trashNote(it) }, vm::duplicate, vm::markShared, { vm.toast(it) }, { nid -> vm.exportBackup(nid) { b -> saveFile("note-$nid-${com.nsa.notes.data.dateStamp()}.zip", b) } },
-                            { n, st, cb -> vm.addFolder(n, st, cb) }, notes, onViewImage = { names, at -> picture = names to at },
+                            { n, st, cb -> vm.addFolder(n, st, cb) }, notes, onViewImage = { names, at -> picture = names to at }, onLock = setLock,
                         )
                     }
                     route.startsWith("folder/") -> {
                         val fid = route.removePrefix("folder/").toLongOrNull()
                         val f = folders.firstOrNull { it.id == fid }
-                        NotesListScreen(f?.name ?: "Folder", "Folder", notes.filter { it.folderId == fid && !it.locked }, folders, s, "No notes in this folder yet.", { nav.pop() }, { nav.push("editor/$it") })
+                        NotesListScreen(f?.name ?: "Folder", notes.filter { it.folderId == fid && !it.locked }, folders, s, "No notes in this folder yet.", { nav.pop() }, { nav.push("editor/$it") }, showFolder = false)
                     }
-                    route == "list/pinned" -> NotesListScreen("Pinned notes", "Smart list", notes.filter { it.pinned && !it.locked }, folders, s, "Pin a note to see it here.", { nav.pop() }, { nav.push("editor/$it") })
-                    route == "list/shared" -> NotesListScreen("Shared notes", "Smart list", notes.filter { it.sharedAt != null && !it.locked }, folders, s, "Notes you share show up here.", { nav.pop() }, { nav.push("editor/$it") })
-                    route == "list/locked" -> NotesListScreen("Locked notes", "Private", notes.filter { it.locked }, folders, s.copy(showPreviews = false), "Locked notes are kept private here.", { nav.pop() }, { nav.push("editor/$it") })
-                    route == "list/deleted" -> TrashScreen(trash, folders, s, { nav.pop() }, vm::restoreNote, vm::deleteForever, vm::emptyTrash, { vm.purgeTrash() })
+                    route == "list/pinned" -> NotesListScreen("Pinned notes", notes.filter { it.pinned && !it.locked }, folders, s, "Pin a note to see it here.", { nav.pop() }, { nav.push("editor/$it") })
+                    route == "list/shared" -> NotesListScreen("Shared notes", notes.filter { it.sharedAt != null && !it.locked }, folders, s, "Notes you share show up here.", { nav.pop() }, { nav.push("editor/$it") })
+                    route == "list/locked" -> com.nsa.notes.ui.screens.LockedNotesScreen(notes.filter { it.locked }, folders, { nav.pop() }, { nav.push("editor/$it") })
+                    route == "list/deleted" -> TrashScreen(trash, folders, s, { nav.pop() }, vm::recoverNotes, vm::deleteForever, vm::emptyTrash, { vm.purgeTrash() })
                 }
             }
             }
@@ -275,7 +360,46 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                 onDispose { com.nsa.notes.data.platformSetSystemBarsDark(false) }
             }
         }
+        // ---- locked notes: closed again as soon as they are left, and covered until their owner is back ----
+        val inLocked = nav.stack.any { r -> r == "list/locked" || (r.startsWith("editor/") && notes.any { it.locked && r == "editor/${it.id}" }) }
+        LaunchedEffect(inLocked) { if (!inLocked) vm.setUnlocked(false) }
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        var inactive by remember { mutableStateOf(false) }
+        androidx.compose.runtime.DisposableEffect(owner) {
+            val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                when (e) {
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> if (!com.nsa.notes.data.LockSession.takeTrip()) vm.setUnlocked(false)
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> inactive = true
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> inactive = false
+                    else -> {}
+                }
+            }
+            owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) }
+        }
+        androidx.compose.runtime.DisposableEffect(inLocked) {
+            com.nsa.notes.data.platformHideInRecents(inLocked); onDispose { com.nsa.notes.data.platformHideInRecents(false) }
+        }
+        if (inLocked && !unlocked) {
+            val leave: () -> Unit = {
+                picture = null
+                val at = nav.stack.indexOfFirst { r -> r == "list/locked" || r.startsWith("editor/") }
+                while (nav.stack.size > maxOf(at, 1)) nav.pop()
+            }
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            LaunchedEffect(Unit) { focus.clearFocus() }
+            PlatformBackHandler(true) { leave() }
+            // Asks once by itself when the app is back in front; after a cancel there is the button.
+            LaunchedEffect(Unit) { if (s.lockMethod == LockMethod.Phone) { androidx.compose.runtime.snapshotFlow { inactive }.first { !it }; delay(250); if (auth.hasScreenLock() && authAsk == null) askPhone { vm.setUnlocked(true) } } }
+            Box(Modifier.fillMaxSize().background(N.c.bg).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.safeSides()) {
+                com.nsa.notes.ui.screens.UnlockScreen(
+                    s.lockMethod == LockMethod.Password, s.lockHint, "Enter your password to view your locked notes.", remember { if (auth.hasBiometrics()) auth.kind() else null }, leave,
+                    { pw, r -> vm.checkPassword(pw, r) }, { askBiometrics { vm.setUnlocked(true) } }, { askPhone { vm.setUnlocked(true) } }, { vm.setUnlocked(true) },
+                )
+            }
+        } else if (inLocked && inactive && !com.nsa.notes.data.platformIsAndroid) Box(Modifier.fillMaxSize().background(N.c.bg)) { com.nsa.notes.ui.Backdrop() }   // what the app switcher shows
+        com.nsa.notes.ui.AuthPrompt(authAsk, auth) { authAsk = null }
         Toast(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = (if (top in Tabs) 180.dp else 110.dp) + navBottom()))   // clear of the + button
+        com.nsa.notes.ui.ConfirmNameSheet(confirmName, busy, vm::completeSignIn, vm::cancelSignIn)
         com.nsa.notes.ui.MigrationDialog(migrating)
         com.nsa.notes.ui.AutoSyncSheet(askSync && !migrating, { vm.answerSync(true) }, { vm.answerSync(false) })
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })

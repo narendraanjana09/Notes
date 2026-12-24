@@ -16,6 +16,19 @@ expect suspend fun saveImageToGallery(name: String): Boolean
 /** Opens the share sheet with the given stored pictures. */
 expect fun platformShareImages(names: List<String>)
 
+/** A tall picture put together from strips, so a note of any length fits; [share] saves it as "[title].jpg" and opens the share sheet. */
+expect class TallPicture(width: Int, height: Int) {
+    fun add(strip: ImageBitmap, top: Int)
+    suspend fun share(title: String): Boolean
+}
+
+/** Removes the picture left from the last share. */
+expect fun clearSharedPictures()
+
+/** [title] without the characters a file name can't have. */
+internal fun pictureFileName(title: String): String =
+    title.map { if (it.isLetterOrDigit() || it == ' ' || it == '-' || it == '_') it else ' ' }.joinToString("").replace(Regex(" +"), " ").trim().take(40).trim().ifEmpty { "Note" } + ".jpg"
+
 /** Decodes a stored picture (already downscaled) or null if the file is missing, e.g. synced from another device. */
 expect suspend fun loadStoredImage(name: String, maxDim: Int = 0): ImageBitmap?
 

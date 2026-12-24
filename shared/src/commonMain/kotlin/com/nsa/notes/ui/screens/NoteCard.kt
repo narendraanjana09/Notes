@@ -2,6 +2,9 @@ package com.nsa.notes.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,8 +92,9 @@ private fun NoteCardMenu(note: NoteEntity, actions: NoteActions, onDismiss: () -
 
 @Composable
 fun NoteCard(
-    note: NoteEntity, folder: FolderEntity?, showPreview: Boolean, index: Int,
-    onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null,
+    note: NoteEntity, folder: FolderEntity?, index: Int,
+    onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, showFolder: Boolean = true,
+    selected: Boolean? = null,   // null unless notes are being picked
 ) {
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current   // the menu must not open behind the keyboard
     val c = N.c
@@ -103,18 +107,30 @@ fun NoteCard(
     val checks = androidx.compose.runtime.remember(blocks) { blocks.filterIsInstance<Block.Check>() }
     Column(
         modifier.fadeUp(delayMs = 250 + (index.coerceAtMost(8)) * 50, durationMs = 600).clip(shape).background(c.tone(style.bg))
+            .then(if (selected == true) Modifier.border(2.dp, c.accent, shape) else Modifier)
+            .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
             .pressable(onLongClick = if (actions != null) ({ focusManager.clearFocus(); menuOpen = true }) else onLongClick, onClick = onClick).padding(16.dp),
     ) {
         if (menuOpen && actions != null) NoteCardMenu(note, actions) { menuOpen = false }
-        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        val mark: @Composable () -> Unit = {
+            if (selected != null) Box(
+                Modifier.size(22.dp).clip(CircleShape).background(if (selected) c.accent else Color.White.copy(alpha = .65f)).border(1.5.dp, if (selected) c.accent else accent.copy(alpha = .5f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { if (selected) SvgIcon(Ico.Check, size = 13.dp, tint = Color.White, strokeWidth = 3f) }
+            else if (note.pinned) SvgIcon(Ico.Pin, size = 16.dp, tint = c.accent, strokeWidth = 2f, filled = true)
+            else if (note.locked) SvgIcon(Ico.Lock, size = 16.dp, tint = accent, strokeWidth = 2f)
+        }
+        if (showFolder) Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = if (c.dark) 0.12f else 0.65f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
                 T(folder?.name ?: "Notes", 11f, FontWeight.Bold, accent, maxLines = 1)
             }
-            if (note.pinned) SvgIcon(Ico.Pin, size = 16.dp, tint = c.accent, strokeWidth = 2f, filled = true)
-            else if (note.locked) SvgIcon(Ico.Lock, size = 16.dp, tint = accent, strokeWidth = 2f)
+            mark()
         }
-        T(note.title.ifBlank { "Untitled" }, 17f, FontWeight.ExtraBold, c.ink, Modifier.padding(top = 10.dp), letterSpacing = -0.3f, lineHeight = 1.2f, maxLines = 3)
-        if (showPreview && !note.locked) {
+        Row(Modifier.padding(top = if (showFolder) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(note.title.ifBlank { "Untitled" }, 17f, FontWeight.ExtraBold, c.ink, Modifier.weight(1f), letterSpacing = -0.3f, lineHeight = 1.2f, maxLines = 3)
+            if (!showFolder) Box(Modifier.padding(top = 2.dp)) { mark() }
+        }
+        if (!note.locked) {
             blocks.firstOrNull { it is Block.Image || it is Block.Drawing }?.let { b ->
                 Box(Modifier.padding(top = 10.dp)) {
                     if (b is Block.Image) NoteImage(b.name, Modifier.fillMaxWidth().aspectRatio(330f / 233f), fixedHeight = true)

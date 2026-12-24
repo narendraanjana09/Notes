@@ -92,7 +92,7 @@ private class Parsed(val vbW: Float, val vbH: Float, val nodes: List<Node>, val 
 private object SvgCache {
     private val cache = HashMap<String, Parsed?>()
     fun get(id: String): Parsed? = cache.getOrPut(id) {
-        val data = IconData.all[id] ?: return@getOrPut null
+        val data = IconData.all[id] ?: DuoIcons.all[id] ?: return@getOrPut null
         val vb = Regex("""<!--vb ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)-->""").find(data.body)
         val w = vb?.groupValues?.get(3)?.toFloat() ?: data.viewBox
         val h = vb?.groupValues?.get(4)?.toFloat() ?: data.viewBox

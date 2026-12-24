@@ -14,6 +14,9 @@ data class FolderStyle(
     /** Id of the icon in [com.nsa.notes.ui.Icons]. */
     val icon: String,
 ) {
+    /** The folder icon's colour: the orange text accent is too brown for an icon, so those use the brand orange. */
+    val solid: Color get() = if (key == "personal" || key == "travel") Color(0xFFED6A23) else accent
+
     companion object {
         val Personal = FolderStyle("personal", Color(0xFFFFE3CB), Color(0xFFB9560F), Color(0x24ED6A23), com.nsa.notes.ui.Ico.User)
         val Work = FolderStyle("work", Color(0xFFEDE3F5), Color(0xFF6B3FA0), Color(0x1F6B3FA0), com.nsa.notes.ui.Ico.Briefcase)
@@ -42,6 +45,9 @@ data class FolderStyle(
         )
     }
 }
+
+/** What each of [FolderStyle.iconChoices] is called by screen readers. */
+val FolderIconNames = listOf("Folder", "Person", "Briefcase", "Graduation cap", "Plane", "Heart", "Home", "Star", "Bell", "Camera", "Storage", "Sparkles")
 
 /** Folders created on first launch; they match the design's folder list. */
 val DefaultFolders = listOf("Personal" to "personal", "Work" to "work", "Study" to "study", "Travel" to "travel", "Health" to "health")

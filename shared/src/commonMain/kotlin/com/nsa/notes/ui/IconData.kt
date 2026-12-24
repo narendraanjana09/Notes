@@ -4,8 +4,29 @@ package com.nsa.notes.ui
 
 /** Ids of the design's icons. Each maps to an SVG body in [IconData]. */
 object Ico {
+    const val Fingerprint = "finger4"
+    const val FaceScan = "facescan4"
+    const val FaceFrame = "facefr4"
+    const val FaceEyes = "faceey4"
+    const val FaceSmile = "facesm4"
+    const val Alarm = "alarm3"
+    const val Sun = "sun3"
+    const val EveningMoon = "moon3"
+    const val Key = "key3"
+    const val InfoCircle = "infoc3"
+    const val Warning = "warn3"
+    const val Phone = "phone3"
+    const val PasswordDots = "pwd3"
+    const val LockPlain = "lock3"
+    const val LockOpen = "lockop3"
+    const val LockBody = "lockbd3"
+    const val LockShackle = "locksh3"
+    const val Twinkle = "twk3"
+    const val EyeOff = "eyeoff3"
     const val DrawPen2 = "draw2"
     const val Edit = "edit2"
+    const val DeleteOutlined = "delm3"
+    const val RestoreFromTrash = "restm3"
     const val Marker = "marker2"
     const val Separator = "sep2"
     const val KeyboardHide = "kbhide"
@@ -100,6 +121,9 @@ class IconSvg(val viewBox: Float, val body: String)
 object IconData {
     val all: Map<String, IconSvg> = mapOf(
         "tag1" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"></path><circle cx="7.5" cy="7.5" r="1.3" fill="#2B1A10"></circle>"""),
+        // Material 3 "delete" and "restore from trash", outlined
+        "delm3" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M280 840q-33 0-56.5-23.5T200 760v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680 840H280Zm400-600H280v520h400v-520ZM360 680h80v-360h-80v360Zm160 0h80v-360h-80v360Z" fill="currentColor"></path>"""),
+        "restm3" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M280 840q-33 0-56.5-23.5T200 760v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680 840H280Zm400-600H280v520h400v-520ZM440 640h80v-166l64 62 56-56-160-160-160 160 56 56 64-62v166Z" fill="currentColor"></path>"""),
         "edit2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M200 760h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817 313L290 840H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z" fill="currentColor"></path>"""),
         "draw2" to IconSvg(24.0f, """<!--vb 0 0 960 960--><path d="M 240 840 q -45 0 -89 -22 t -71 -58 q 26 0 53 -20.5 t 27 -59.5 q 0 -50 35 -85 t 85 -35 q 50 0 85 35 t 35 85 q 0 66 -47 113 t -113 47 Z m 0 -80 q 33 0 56.5 -23.5 T 320 680 q 0 -17 -11.5 -28.5 T 280 640 q -17 0 -28.5 11.5 T 240 680 q 0 23 -5.5 42 T 220 758 q 5 2 10 2 h 10 Z m 230 -160 L 360 490 l 358 -358 q 11 -11 27.5 -11.5 T 774 132 l 54 54 q 12 12 12 28 t -12 28 L 470 600 Z m -190 80 Z" fill="currentColor"></path>"""),
         "marker2" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>"""),
@@ -144,6 +168,11 @@ object IconData {
         "8b3ce" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M6 6l12 12M18 6L6 18"></path>"""),
         "c59a6" to IconSvg(24.0f, """<!--vb 0 0 24 24--><text x="12" y="18" text-anchor="middle" font-size="17" font-weight="400" font-family="Plus Jakarta Sans,sans-serif" fill="#2B1A10" stroke="none">S</text><path d="M3 12h18" stroke-width="1.6"></path>"""),
         "f6612" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"></path>"""),
+        "finger4" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"></path><path d="M14 13.12c0 2.38 0 6.38-1 8.88"></path><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"></path><path d="M2 12a10 10 0 0 1 18-6"></path><path d="M2 16h.01"></path><path d="M21.8 16c.2-2 .131-5.354 0-6"></path><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"></path><path d="M8.65 22c.21-.66.45-1.32.57-2"></path><path d="M9 6.8a6 6 0 0 1 9 5.2v2"></path>"""),
+        "facescan4" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3 7.5V6a3 3 0 0 1 3-3h1.5"></path><path d="M16.5 3H18a3 3 0 0 1 3 3v1.5"></path><path d="M21 16.5V18a3 3 0 0 1-3 3h-1.5"></path><path d="M7.5 21H6a3 3 0 0 1-3-3v-1.5"></path><path d="M9 8.6v1.2"></path><path d="M15 8.6v1.2"></path><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"></path>"""),
+        "facefr4" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3 7.5V6a3 3 0 0 1 3-3h1.5"></path><path d="M16.5 3H18a3 3 0 0 1 3 3v1.5"></path><path d="M21 16.5V18a3 3 0 0 1-3 3h-1.5"></path><path d="M7.5 21H6a3 3 0 0 1-3-3v-1.5"></path>"""),
+        "faceey4" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M9 8.6v1.2"></path><path d="M15 8.6v1.2"></path>"""),
+        "facesm4" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"></path>"""),
         "24861" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="4" y="11" width="16" height="10" rx="2.5"></rect><path d="M8 11V8a4 4 0 018 0v3"></path>"""),
         "0f530" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="8" y="8" width="12" height="12" rx="2.5"></rect><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"></path>"""),
         "26a8c" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6"></path>"""),
@@ -187,5 +216,19 @@ object IconData {
         "24c18" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path><path d="M19 16v4M17 18h4"></path>"""),
         "a86b8" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"></path><path d="M14 2v6h6M8 13h8M8 17h5"></path>"""),
         "d6fcf" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path>"""),
+        "alarm3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M5 3L2 6M22 6l-3-3"></path>"""),
+        "sun3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>"""),
+        "moon3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M20 14.5A8 8 0 0 1 9.5 4A8 8 0 1 0 20 14.5z"></path>"""),
+        "key3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path><circle cx="12" cy="10.5" r="1.8"></circle><path d="M12 12.3V16"></path>"""),
+        "infoc3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path>"""),
+        "warn3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.1"></path>"""),
+        "phone3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="7" y="3" width="10" height="18" rx="2.5"></rect><path d="M11 18h2"></path>"""),
+        "pwd3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="7" cy="12" r="1.3" fill="#B9560F"></circle><circle cx="12" cy="12" r="1.3" fill="#B9560F"></circle><circle cx="17" cy="12" r="1.3" fill="#B9560F"></circle><rect x="3" y="6" width="18" height="12" rx="4"></rect>"""),
+        "lock3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 018 0v3"></path>"""),
+        "lockop3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 017.5-2"></path>"""),
+        "lockbd3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="5" y="11" width="14" height="10" rx="3"></rect>"""),
+        "locksh3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M8 11V8a4 4 0 018 0v3"></path>"""),
+        "twk3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M12 3v18M3 12h18"></path>"""),
+        "eyeoff3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle><path d="M4 4l16 16"></path>"""),
     )
 }

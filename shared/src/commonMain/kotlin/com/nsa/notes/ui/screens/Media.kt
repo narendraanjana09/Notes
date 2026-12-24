@@ -73,6 +73,9 @@ import com.nsa.notes.ui.navBottom
 import com.nsa.notes.ui.pressable
 import com.nsa.notes.ui.safeTop
 
+/** Pictures already in memory, for drawing a note in one go (sharing it as an image) without waiting for each to load. */
+val LocalReadyImages = androidx.compose.runtime.compositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
+
 /** A picture stored in the note; shows a quiet placeholder if the file isn't on this device (e.g. synced from elsewhere). */
 @Composable
 fun NoteImage(name: String, modifier: Modifier = Modifier, fixedHeight: Boolean = false) {
@@ -80,7 +83,7 @@ fun NoteImage(name: String, modifier: Modifier = Modifier, fixedHeight: Boolean 
     val rev by com.nsa.notes.data.ImageRevision.value.collectAsState()
     val bmp by produceState<ImageBitmap?>(null, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, if (fixedHeight) 480 else 1200) }
     val shape = RoundedCornerShape(if (fixedHeight) 14.dp else 18.dp)
-    val b = bmp
+    val b = LocalReadyImages.current[name] ?: bmp
     if (b != null) {
         Image(
             b, null, modifier.clip(shape).then(if (fixedHeight) Modifier else Modifier.aspectRatio(b.width.toFloat() / b.height)),

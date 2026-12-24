@@ -47,7 +47,21 @@ actual fun platformOpenUrl(url: String) {
     runCatching { ctx.startActivity(i) }
 }
 
+actual fun platformRateApp(onProblem: (String) -> Unit) {
+    val ctx = AndroidContext.activity ?: AndroidContext.app
+    val id = AndroidContext.app.packageName
+    fun open(url: String, store: String?) = runCatching {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).setPackage(store).apply { if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+    }.isSuccess
+    // The Play Store app itself; phones without it get the web page.
+    if (!open("market://details?id=$id", "com.android.vending") && !open("https://play.google.com/store/apps/details?id=$id", null)) onProblem("Couldn't open Google Play")
+}
+
 actual val platformIsAndroid: Boolean = true
+
+actual val platformAppVersion: String by lazy {
+    runCatching { AndroidContext.app.packageManager.getPackageInfo(AndroidContext.app.packageName, 0).versionName }.getOrNull().orEmpty()
+}
 
 actual fun platformSetSystemBarsDark(dark: Boolean) {
     val w = AndroidContext.activity?.window ?: return

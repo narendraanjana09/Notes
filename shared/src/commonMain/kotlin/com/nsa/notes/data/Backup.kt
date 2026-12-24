@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
     val createdAt: Long, val updatedAt: Long, val deletedAt: Long? = null, val sharedAt: Long? = null, val color: String? = null,
 )
 @Serializable data class BackupSettings(
-    val theme: String? = null, val viewMode: String? = null, val sortMode: String? = null, val showPreviews: Boolean? = null, val notifications: Boolean? = null,
+    val theme: String? = null, val viewMode: String? = null, val notifications: Boolean? = null,
 )
 @Serializable data class BackupFile(
     val app: String = "notes", val version: Int = 1, val exportedAt: Long = 0,
@@ -34,7 +34,7 @@ class BackupService(private val db: NotesDatabase, private val prefs: Prefs) {
             exportedAt = nowMillis(),
             folders = folders.filter { ids == null || it.id in used }.map { BackupFolder(it.name, it.style, it.createdAt) },
             notes = notes.map { BackupNote(it.title, it.body, it.folderId?.let(byId::get)?.name, it.pinned, it.locked, it.createdAt, it.updatedAt, it.deletedAt, it.sharedAt, it.color) },
-            settings = if (ids == null) BackupSettings(s.themeMode.name, s.viewMode.name, s.sortMode.name, s.showPreviews, s.notifications) else null,
+            settings = if (ids == null) BackupSettings(s.themeMode.name, s.viewMode.name, s.notifications) else null,
         )
         val entries = ArrayList<Pair<String, ByteArray>>()
         entries += "notes.json" to json.encodeToString(BackupFile.serializer(), file).encodeToByteArray()
@@ -56,7 +56,7 @@ class BackupService(private val db: NotesDatabase, private val prefs: Prefs) {
         fun q(v: String) = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
         sb.append("{\n  \"type\": \"personal-data-export\",\n  \"exportedAt\": ${nowMillis()},\n")
         sb.append("  \"account\": { \"name\": ${q(s.userName)}, \"email\": ${q(s.userEmail)}, \"signedIn\": ${s.signedIn} },\n")
-        sb.append("  \"settings\": { \"theme\": ${q(s.themeMode.name)}, \"view\": ${q(s.viewMode.name)}, \"sort\": ${q(s.sortMode.name)}, \"autoSync\": ${s.autoSync} },\n")
+        sb.append("  \"settings\": { \"theme\": ${q(s.themeMode.name)}, \"view\": ${q(s.viewMode.name)}, \"autoSync\": ${s.autoSync} },\n")
         sb.append("  \"folders\": [${folders.values.joinToString(", ") { q(it.name) }}],\n  \"notes\": [\n")
         sb.append(notes.joinToString(",\n") { n ->
             "    { \"title\": ${q(n.title)}, \"text\": ${q(NoteBody.plain(n.body))}, \"folder\": ${q(n.folderId?.let(folders::get)?.name.orEmpty())}, \"pinned\": ${n.pinned}, \"locked\": ${n.locked}, \"created\": ${n.createdAt}, \"updated\": ${n.updatedAt}, \"deleted\": ${n.deletedAt ?: "null"} }"
@@ -99,8 +99,6 @@ class BackupService(private val db: NotesDatabase, private val prefs: Prefs) {
         file.settings?.let { st ->
             st.theme?.let { runCatching { prefs.setTheme(ThemeMode.valueOf(it)) } }
             st.viewMode?.let { runCatching { prefs.setViewMode(ViewMode.valueOf(it)) } }
-            st.sortMode?.let { runCatching { prefs.setSortMode(SortMode.valueOf(it)) } }
-            st.showPreviews?.let { prefs.setShowPreviews(it) }
             st.notifications?.let { prefs.setNotifications(it) }
         }
         return ImportSummary(added, addedFolders, images, skipped)

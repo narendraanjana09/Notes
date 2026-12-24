@@ -5,10 +5,12 @@ package com.nsa.notes.data
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +23,7 @@ import platform.Foundation.writeToFile
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
+import platform.UIKit.popoverPresentationController
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -106,6 +109,41 @@ actual fun platformShareImages(names: List<String>) {
     val items = names.mapNotNull { UIImage.imageWithContentsOfFile(imagesDir() + "/" + it) }
     if (items.isEmpty()) return
     root.presentViewController(platform.UIKit.UIActivityViewController(items, null), animated = true, completion = null)
+}
+
+private fun sharedDir() = platform.Foundation.NSTemporaryDirectory() + "shared"
+actual fun clearSharedPictures() { NSFileManager.defaultManager.removeItemAtPath(sharedDir(), error = null) }
+
+actual class TallPicture actual constructor(width: Int, height: Int) {
+    private val sheet = org.jetbrains.skia.Surface.makeRasterN32Premul(width, height)
+
+    actual fun add(strip: ImageBitmap, top: Int) {
+        val img = org.jetbrains.skia.Image.makeFromBitmap(strip.asSkiaBitmap())
+        sheet.canvas.drawImage(img, 0f, top.toFloat())
+        img.close()
+    }
+
+    actual suspend fun share(title: String): Boolean {
+        val path = withContext(Dispatchers.Default) {
+            val img = sheet.makeImageSnapshot()
+            val bytes = img.encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 92)?.bytes
+            img.close(); sheet.close()
+            clearSharedPictures()
+            val dir = sharedDir()
+            NSFileManager.defaultManager.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
+            val p = dir + "/" + pictureFileName(title)
+            if (bytes != null && bytes.toNSData().writeToFile(p, atomically = true)) p else null
+        } ?: return false
+        val root = activeRootViewController() ?: return false
+        val sheetVc = platform.UIKit.UIActivityViewController(listOf(NSURL.fileURLWithPath(path)), null)
+        sheetVc.popoverPresentationController?.let { pop ->   // iPad shows it as a popover, which needs a place to point at
+            pop.sourceView = root.view
+            pop.sourceRect = root.view.bounds.useContents { platform.CoreGraphics.CGRectMake(size.width / 2, size.height / 2, 1.0, 1.0) }
+            pop.permittedArrowDirections = 0u
+        }
+        root.presentViewController(sheetVc, animated = true, completion = null)
+        return true
+    }
 }
 
 actual suspend fun loadStoredImage(name: String, maxDim: Int): ImageBitmap? = withContext(Dispatchers.Default) {

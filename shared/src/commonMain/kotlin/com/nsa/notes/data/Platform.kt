@@ -11,7 +11,13 @@ expect fun platformDataStore(): DataStore<Preferences>
 /** Opens the share sheet with [text]. */
 expect fun platformShareText(text: String)
 expect fun platformOpenUrl(url: String)
+
+/** Opens this app's page in the phone's own store (Google Play or the App Store) for a rating. [onProblem] gets a message when it can't. */
+expect fun platformRateApp(onProblem: (String) -> Unit)
 expect val platformIsAndroid: Boolean
+
+/** The version people see in the store, e.g. "2.0.0". */
+expect val platformAppVersion: String
 
 /** Makes the system status / navigation bar icons dark on light themes and light on dark themes, following the app theme (not the phone's). */
 expect fun platformSetSystemBarsDark(dark: Boolean)

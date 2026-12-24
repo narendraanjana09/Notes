@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,14 +24,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,6 +44,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -115,6 +121,47 @@ fun AutoSyncSheet(visible: Boolean, onTurnOn: () -> Unit, onNotNow: () -> Unit) 
                 Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(48.dp).clip(CircleShape).pressable(onClick = onNotNow), contentAlignment = Alignment.Center) {
                     T("Not now", 15f, FontWeight.Medium, c.ink2)
                 }
+            }
+        }
+    }
+}
+
+/** Bottom sheet on the sign-in page: the name from Google or Apple, to confirm or change before signing in finishes. */
+@Composable
+fun ConfirmNameSheet(account: com.nsa.notes.auth.AuthOutcome.Success?, busy: Boolean, onConfirm: (String) -> Unit, onCancel: () -> Unit) {
+    val c = N.c
+    val visible = account != null
+    var last by remember { androidx.compose.runtime.mutableStateOf(account) }   // still drawn while the sheet slides away
+    if (account != null) last = account
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Scrim(visible, alpha = 0.38f, onDismiss = {})   // a stray tap must not cancel signing in; the back gesture does
+    com.nsa.notes.PlatformBackHandler(visible) { onCancel() }
+    AnimatedVisibility(
+        visible, Modifier.fillMaxSize(),
+        enter = slideInVertically(tween(380, easing = SpringyOut)) { it } + fadeIn(tween(200)),
+        exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(200)),
+    ) {
+        val a = last ?: return@AnimatedVisibility
+        var name by androidx.compose.runtime.saveable.rememberSaveable(a.uid) { androidx.compose.runtime.mutableStateOf(com.nsa.notes.data.capitalizeName(a.name)) }
+        val confirm = { if (name.isNotBlank() && !busy) { focus.clearFocus(force = true); keyboard?.hide(); onConfirm(name) } }
+        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(24.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .background(c.surface, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .pointerInput(Unit) { detectTapGestures {} }   // keeps taps off the page behind
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp + navBottom()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(width = 40.dp, height = 4.dp).clip(CircleShape).background(c.outline))
+                T("Confirm your name", 20f, FontWeight.Medium, c.ink, Modifier.padding(top = 24.dp), family = N.t.poppins, letterSpacing = -0.4f, align = TextAlign.Center)
+                LabeledField(
+                    "Full name", name, { name = it.take(60) }, "Your name", Modifier.padding(top = 20.dp), enabled = !busy, boldLabel = false, onDone = confirm,
+                    keyboard = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                )
+                if (a.email.isNotBlank()) T("Signing in as ${a.email}", 13f, FontWeight.Normal, c.muted, Modifier.padding(start = 4.dp, top = 10.dp).fillMaxWidth())
+                PrimaryButton(if (busy) "Signing in…" else "Confirm", { confirm() }, Modifier.padding(top = 22.dp), 54.dp, 16f, enabled = !busy && name.isNotBlank())
             }
         }
     }

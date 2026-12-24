@@ -13,8 +13,12 @@ import kotlinx.coroutines.SupervisorJob
 import okio.Path.Companion.toPath
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSLocale
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.create
+import platform.Foundation.currentLocale
+import platform.Foundation.dataTaskWithURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 
@@ -49,7 +53,30 @@ actual fun platformOpenUrl(url: String) {
     NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any?>(), null) }
 }
 
+/** The App Store page needs Apple's number for the app, which exists only once it is published, so it is looked up by bundle id. */
+actual fun platformRateApp(onProblem: (String) -> Unit) {
+    val bundle = platform.Foundation.NSBundle.mainBundle.bundleIdentifier.orEmpty()
+    val region = (NSLocale.currentLocale.objectForKey(platform.Foundation.NSLocaleCountryCode) as? String).orEmpty()
+    fun onMain(block: () -> Unit) = platform.darwin.dispatch_async(platform.darwin.dispatch_get_main_queue(), block)
+    fun look(countries: List<String>) {
+        val url = NSURL.URLWithString("https://itunes.apple.com/lookup?bundleId=$bundle&country=${countries.first()}")!!
+        platform.Foundation.NSURLSession.sharedSession.dataTaskWithURL(url) { data, _, _ ->
+            val json = data?.let { platform.Foundation.NSString.create(it, platform.Foundation.NSUTF8StringEncoding) as String? }
+            val id = json?.let { Regex("\"trackId\"\\s*:\\s*(\\d+)").find(it)?.groupValues?.get(1) }
+            when {
+                id != null -> onMain { platformOpenUrl("https://apps.apple.com/app/id$id?action=write-review") }
+                countries.size > 1 -> look(countries.drop(1))
+                json == null -> onMain { onProblem("Couldn't reach the App Store. Check your connection") }
+                else -> onMain { onProblem("Notes isn't on the App Store yet") }
+            }
+        }.resume()
+    }
+    look(listOf(region, "US").filter { it.length == 2 }.distinct())
+}
+
 actual val platformIsAndroid: Boolean = false
+
+actual val platformAppVersion: String = platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: ""
 
 actual fun platformSetSystemBarsDark(dark: Boolean) { /* iOS picks the status bar style from the interface style automatically. */ }
 actual val platformUsesSideBar: Boolean = platform.UIKit.UIDevice.currentDevice.userInterfaceIdiom == platform.UIKit.UIUserInterfaceIdiomPhone

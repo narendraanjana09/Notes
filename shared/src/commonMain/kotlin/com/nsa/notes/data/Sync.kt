@@ -49,14 +49,15 @@ class SyncRepository(
         var changed = false
         val noteDao = db.noteDao(); val folderDao = db.folderDao()
 
-        // folders: add the ones we don't have
+        // folders: add the ones we don't have, and take the look (colour and icon) of the ones we both have
         var localFolders = folderDao.all()
         remoteFolders.forEach { (key, v) ->
-            if (localFolders.none { folderKey(it.name) == key }) {
-                val o = v.jsonObject
+            val o = v.jsonObject
+            val mine = localFolders.filter { folderKey(it.name) == key }
+            if (mine.isEmpty()) {
                 folderDao.insert(FolderEntity(name = o.str("name"), style = o.str("style").ifEmpty { "personal" }, createdAt = o.lng("createdAt").takeIf { it > 0 } ?: nowMillis()))
                 changed = true
-            }
+            } else mine.singleOrNull()?.withLook(o.str("style"), o.lng("createdAt"))?.let { folderDao.update(it); changed = true }
         }
         localFolders = folderDao.all()
 
@@ -135,6 +136,19 @@ class SyncRepository(
     private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.lng(k: String) = this[k]?.jsonPrimitive?.longOrNull ?: 0L
     private fun JsonObject.bool(k: String) = this[k]?.jsonPrimitive?.booleanOrNull ?: false
+}
+
+/**
+ * This folder with the look of its namesake in the cloud, or null when its own look stays. Every device starts with the
+ * [DefaultFolders], so a look someone chose beats a default one; between two chosen ones, the folder made last wins.
+ * All devices settle on the same answer, so they never keep overwriting each other.
+ */
+internal fun FolderEntity.withLook(style: String, createdAt: Long): FolderEntity? {
+    if (style.isEmpty() || createdAt <= 0 || (style == this.style && createdAt == this.createdAt)) return null
+    fun chosen(s: String) = DefaultFolders.none { it.first.equals(name, ignoreCase = true) && it.second == s }
+    val theirs = chosen(style); val ours = chosen(this.style)
+    val takeTheirs = if (theirs != ours) theirs else compareValuesBy(createdAt to style, this.createdAt to this.style, { it.first }, { it.second }) > 0
+    return if (takeTheirs) copy(style = style, createdAt = createdAt) else null
 }
 
 /** Bumped when a synced picture lands on disk so screens showing a placeholder reload it. */

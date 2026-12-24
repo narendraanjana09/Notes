@@ -3,10 +3,10 @@ import CryptoKit
 import Shared
 import UIKit
 
-/// Bridges "Sign in with Apple" to the shared Kotlin code. Returns (identityToken, rawNonce).
+/// Bridges "Sign in with Apple" to the shared Kotlin code. Returns (identityToken, rawNonce, name).
 final class AppleSignInProvider: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     static let shared = AppleSignInProvider()
-    private var onToken: ((String, String) -> Void)?
+    private var onToken: ((String, String, String) -> Void)?
     private var onCancel: (() -> Void)?
     private var onError: ((String) -> Void)?
     private var rawNonce = ""
@@ -15,12 +15,12 @@ final class AppleSignInProvider: NSObject, ASAuthorizationControllerDelegate, AS
         AppleSignIn.shared.provider = { token, cancel, error in
             DispatchQueue.main.async {
                 AppleSignInProvider.shared.start(
-                    onToken: { t, n in _ = token(t, n) }, onCancel: { _ = cancel() }, onError: { m in _ = error(m) })
+                    onToken: { t, n, name in _ = token(t, n, name) }, onCancel: { _ = cancel() }, onError: { m in _ = error(m) })
             }
         }
     }
 
-    func start(onToken: @escaping (String, String) -> Void, onCancel: @escaping () -> Void, onError: @escaping (String) -> Void) {
+    func start(onToken: @escaping (String, String, String) -> Void, onCancel: @escaping () -> Void, onError: @escaping (String) -> Void) {
         self.onToken = onToken; self.onCancel = onCancel; self.onError = onError
         rawNonce = Self.randomNonce()
         let request = ASAuthorizationAppleIDProvider().createRequest()
@@ -41,7 +41,9 @@ final class AppleSignInProvider: NSObject, ASAuthorizationControllerDelegate, AS
               let data = cred.identityToken, let token = String(data: data, encoding: .utf8) else {
             onError?("Apple did not return an identity token."); return
         }
-        onToken?(token, rawNonce)
+        // Apple gives the name only the first time someone signs in.
+        let name = cred.fullName.map { PersonNameComponentsFormatter().string(from: $0) } ?? ""
+        onToken?(token, rawNonce, name)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {

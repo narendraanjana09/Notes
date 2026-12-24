@@ -48,6 +48,10 @@ data class AuthResponse(
     val postBody: String, val requestUri: String, val returnIdpCredential: Boolean, val returnSecureToken: Boolean,
 )
 private fun idp(postBody: String) = IdpRequest(postBody, "http://localhost", returnIdpCredential = true, returnSecureToken = true)
+@Serializable private data class TokenRequest(val idToken: String)
+@Serializable private data class NameRequest(val idToken: String, val displayName: String, val returnSecureToken: Boolean)
+@Serializable private data class LookupUser(val displayName: String = "")
+@Serializable private data class LookupResponse(val users: List<LookupUser> = emptyList())
 @Serializable private data class RefreshResponse(val id_token: String = "", val refresh_token: String = "", val user_id: String = "")
 
 /** Firebase Authentication through its public REST API, so it works unchanged on Android and iOS. */
@@ -88,6 +92,23 @@ class FirebaseAuthRest(private val http: HttpClient) {
             contentType(ContentType.Application.Json)
             setBody(idp("id_token=$appleIdToken&providerId=apple.com&nonce=$rawNonce"))
         }.orThrow().body()
+
+    /** The name saved with the account, or empty. */
+    suspend fun savedName(idToken: String): String =
+        http.post("$base/accounts:lookup") {
+            parameter("key", FirebaseConfig.API_KEY)
+            contentType(ContentType.Application.Json)
+            setBody(TokenRequest(idToken))
+        }.orThrow().body<LookupResponse>().users.firstOrNull()?.displayName.orEmpty()
+
+    /** Saves [name] with the account, so the next sign-in starts from it. */
+    suspend fun saveName(idToken: String, name: String) {
+        http.post("$base/accounts:update") {
+            parameter("key", FirebaseConfig.API_KEY)
+            contentType(ContentType.Application.Json)
+            setBody(NameRequest(idToken, name, returnSecureToken = false))
+        }.orThrow()
+    }
 
     /** Permanently deletes the Firebase Auth account the ID token belongs to. */
     suspend fun deleteAccount(idToken: String) {

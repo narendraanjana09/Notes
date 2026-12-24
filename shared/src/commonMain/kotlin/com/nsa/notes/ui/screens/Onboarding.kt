@@ -287,12 +287,12 @@ fun OrganiseScreen(onGetStarted: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FolderTile("Personal", Ico.Folder, Color(0xFFFFE3CB), Orange, Modifier.weight(1f))
-                    FolderTile("Work", Ico.Briefcase, Color(0xFFEDE3F5), Color(0xFF6B3FA0), Modifier.weight(1f))
+                    FolderTile("Personal", "personal", Modifier.weight(1f))
+                    FolderTile("Work", "work", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FolderTile("Study", Ico.GradCap, Color(0xFFE1EDE5), Color(0xFF1F6B45), Modifier.weight(1f))
-                    FolderTile("Travel", Ico.Plane, Color(0xFFFFE3CB), Orange, Modifier.weight(1f), highlight = selected.value)
+                    FolderTile("Study", "study", Modifier.weight(1f))
+                    FolderTile("Travel", "travel", Modifier.weight(1f), highlight = selected.value)
                 }
             }
             // Result card, bobbing
@@ -334,13 +334,14 @@ private fun CaretBlink() {
 }
 
 @Composable
-private fun FolderTile(label: String, icon: String, bubble: Color, tint: Color, modifier: Modifier, highlight: Float = 0f) {
+private fun FolderTile(label: String, style: String, modifier: Modifier, highlight: Float = 0f) {
+    val st = com.nsa.notes.data.FolderStyle.of(style)
     val bg = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFFFFD2AE), highlight)
     Row(
         modifier.clip(RoundedCornerShape(18.dp)).background(bg).padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(bubble), contentAlignment = Alignment.Center) { SvgIcon(icon, size = 18.dp, tint = tint, strokeWidth = 2.2f) }
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(st.bg), contentAlignment = Alignment.Center) { com.nsa.notes.ui.FolderIcon(style, 20.dp, tint = st.solid) }
         T(label, 15f, FontWeight.Normal, Ink)
     }
 }
