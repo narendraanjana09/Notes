@@ -184,24 +184,54 @@ class AppViewModel : ViewModel() {
     fun markShared(id: Long) = viewModelScope.launch { repo.markShared(id) }
     fun duplicate(id: Long) = viewModelScope.launch { repo.duplicate(id)?.let { toast("Note duplicated") } }
     fun addFolder(name: String, style: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch { val id = repo.addFolder(name, style); onCreated(id) }
-    /** Deletes everything: the cloud copy (notes, pictures, legacy data), the account itself, and the local data. */
-    fun clearAllData(onDone: () -> Unit) = viewModelScope.launch {
-        _busy.value = true
-        try {
-            val session = runCatching { c.auth.freshIdToken() }.getOrNull()
-            if (session != null) {
-                val (uid, token) = session
+    private val _clearing = MutableStateFlow(false)
+    /** True from the final "Clear Data" until the app has started over. */
+    val clearing: StateFlow<Boolean> = _clearing.asStateFlow()
+
+    /**
+     * Back to a fresh install. Signed in, the cloud copy (notes, pictures, legacy data) and the account go first, and nothing
+     * on the device is touched unless that worked. Then every note, folder, picture and setting goes, and [onDone] starts the app over.
+     */
+    fun clearAllData(onDone: () -> Unit) {
+        if (_clearing.value) return
+        _clearing.value = true
+        viewModelScope.launch {
+            val shownAt = nowMillis()
+            val problem = c.sync.paused {
+                deleteAccountAndCloud()?.let { return@paused it }
                 try {
-                    listOf("NotesApp/v2/$uid", "NotesApp/images/$uid", "NotesApp/data/$uid", "NotesApp/users/$uid").forEach { c.cloud.delete(it, token) }
-                    c.auth.deleteAccount(token)
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        repo.clearAll()
+                        withContext(Dispatchers.Default) { com.nsa.notes.data.LegacyLocalSource().deleteAll(); com.nsa.notes.data.clearStoredFiles() }
+                        com.nsa.notes.data.ImageCache.clear()
+                        prefs.clearAll()
+                    }
+                    null
                 } catch (e: Exception) {
-                    CrashReporter.record("account deletion", e)
-                    toast("Couldn't delete your account. Check your connection and try again.")
-                    return@launch
+                    CrashReporter.record("clear data", e)
+                    "Couldn't clear everything. Please try again."
                 }
             }
-            repo.clearAll(); com.nsa.notes.data.clearSharedPictures(); prefs.current().userPhoto.takeIf { it.isNotEmpty() }?.let { com.nsa.notes.data.deleteStoredImage(it) }; prefs.setUserPhoto(""); prefs.removeLock(); c.auth.signOut(); prefs.setOnboardingDone(false); onDone()
-        } finally { _busy.value = false }
+            kotlinx.coroutines.delay((1400 - (nowMillis() - shownAt)).coerceAtLeast(0))   // long enough to read, so the page never just flashes
+            if (problem != null) { _clearing.value = false; toast(problem) } else onDone()
+        }
+    }
+
+    /** Null when done or signed out, else what to tell the user. */
+    private suspend fun deleteAccountAndCloud(): String? {
+        if (!prefs.current().signedIn) return null
+        val again = "Please sign out and sign in again, then clear your data."
+        return try {
+            val (uid, token) = c.auth.freshIdToken() ?: return again
+            listOf("NotesApp/v2/$uid", "NotesApp/images/$uid", "NotesApp/data/$uid", "NotesApp/users/$uid").forEach { c.cloud.delete(it, token) }
+            c.auth.deleteAccount(token)
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: com.nsa.notes.auth.SignInAgainException) { again
+        } catch (e: Exception) {
+            CrashReporter.record("account deletion", e)
+            if (isOffline(e)) "You're offline. Connect to the internet to delete your account and data." else "Couldn't delete your account. Please try again."
+        }
     }
 
     // ---- auth ----

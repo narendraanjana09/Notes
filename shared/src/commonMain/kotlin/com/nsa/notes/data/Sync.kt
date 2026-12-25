@@ -35,6 +35,9 @@ class SyncRepository(
 ) {
     private val mutex = Mutex()
 
+    /** Runs [block] with no sync under way and none starting, so a sync can't bring back what is being deleted. */
+    suspend fun <T> paused(block: suspend () -> T): T = mutex.withLock { block() }
+
     private fun folderKey(name: String) = "f" + name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "x" }
 
     /** Returns true when anything changed on either side. Throws on network/permission failure. */

@@ -56,8 +56,8 @@ class NotesRepository(private val db: NotesDatabase, private val onRemoved: susp
 
     suspend fun deleteFolder(id: Long) { notes.detachFolder(id); folders.delete(id) }
 
-    /** "Clear Data": removes every note and folder, then restores the default folders. */
-    suspend fun clearAll() { onRemoved(notes.all().map { it.createdAt }); notes.deleteAll(); folders.deleteAll(); ensureDefaultFolders() }
+    /** "Clear Data": removes every note and folder. The default folders come back when the app starts again. */
+    suspend fun clearAll() { notes.deleteAll(); folders.deleteAll() }
 
     suspend fun firstFolderId(): Long? = folders.observeAll().first().firstOrNull()?.id
 }

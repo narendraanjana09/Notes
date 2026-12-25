@@ -14,6 +14,8 @@ expect fun platformOpenUrl(url: String)
 
 /** Opens this app's page in the phone's own store (Google Play or the App Store) for a rating. [onProblem] gets a message when it can't. */
 expect fun platformRateApp(onProblem: (String) -> Unit)
+/** Closes the app and opens it again. Returns false where the system doesn't allow that (iOS), so the app starts over by itself. */
+expect fun platformRelaunch(): Boolean
 expect val platformIsAndroid: Boolean
 
 /** The version people see in the store, e.g. "2.0.0". */

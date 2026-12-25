@@ -39,6 +39,8 @@ object ImageCache {
     private var bytes = 0
     private fun size(b: ImageBitmap) = b.width * b.height * 4
 
+    fun clear() { map.clear(); bytes = 0 }
+
     suspend fun load(name: String, maxDim: Int): ImageBitmap? {
         val key = "$name@$maxDim"
         map.remove(key)?.let { map[key] = it; return it }
@@ -49,6 +51,9 @@ object ImageCache {
         return b
     }
 }
+
+/** Removes everything the app keeps in files of its own: all pictures, shared and exported copies, and leftovers. */
+expect fun clearStoredFiles()
 
 /** Removes a picture from private storage. */
 expect fun deleteStoredImage(name: String)

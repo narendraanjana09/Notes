@@ -209,7 +209,7 @@ fun LockSetupScreen(forNote: Boolean, onBack: () -> Unit, onPhone: () -> Unit, o
         WhiteCard(Modifier.padding(top = 16.dp).fadeUp(260)) {
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(c.cream), contentAlignment = Alignment.Center) { SvgIcon(Ico.PasswordDots, size = 24.dp, tint = c.accentDark, strokeWidth = 1.9f) }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(c.cream), contentAlignment = Alignment.Center) { SvgIcon(Ico.DotsBox, size = 24.dp, tint = c.accentDark, strokeWidth = 1.9f) }
                     Display("Create a separate password", 19f, c.ink, Modifier.weight(1f), 1.2f, -0.4f)
                 }
                 T("Adds extra security, but if you forget this password there is no way to recover your locked notes.", 14.5f, FontWeight.Normal, c.ink2, Modifier.padding(top = 12.dp), lineHeight = 1.55f)

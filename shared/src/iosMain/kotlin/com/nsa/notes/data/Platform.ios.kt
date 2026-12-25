@@ -74,6 +74,8 @@ actual fun platformRateApp(onProblem: (String) -> Unit) {
     look(listOf(region, "US").filter { it.length == 2 }.distinct())
 }
 
+actual fun platformRelaunch(): Boolean = false
+
 actual val platformIsAndroid: Boolean = false
 
 actual val platformAppVersion: String = platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: ""

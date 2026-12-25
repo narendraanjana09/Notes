@@ -31,7 +31,9 @@ fun createHttpClient(): HttpClient = HttpClient {
     expectSuccess = false
 }
 
-class FirebaseException(message: String) : Exception(message)
+open class FirebaseException(message: String) : Exception(message)
+/** Firebase only deletes an account soon after its owner signed in. */
+class SignInAgainException : FirebaseException("Sign in again first.")
 
 @Serializable
 data class AuthResponse(
@@ -64,6 +66,7 @@ class FirebaseAuthRest(private val http: HttpClient) {
                 appJson.parseToJsonElement(bodyAsText()).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
             }.getOrNull()
             println("NotesAuth: firebase error " + status + " " + msg)
+            if (msg != null && (msg.startsWith("CREDENTIAL_TOO_OLD") || msg.startsWith("TOKEN_EXPIRED"))) throw SignInAgainException()
             throw FirebaseException(friendly(msg))
         }
         return this

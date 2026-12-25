@@ -57,6 +57,14 @@ actual fun platformRateApp(onProblem: (String) -> Unit) {
     if (!open("market://details?id=$id", "com.android.vending") && !open("https://play.google.com/store/apps/details?id=$id", null)) onProblem("Couldn't open Google Play")
 }
 
+actual fun platformRelaunch(): Boolean {
+    val ctx = AndroidContext.app
+    val home = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.component ?: return false
+    (AndroidContext.activity ?: ctx).startActivity(Intent.makeRestartActivityTask(home))
+    Runtime.getRuntime().exit(0)   // a new process, so nothing from before stays in memory
+    return true
+}
+
 actual val platformIsAndroid: Boolean = true
 
 actual val platformAppVersion: String by lazy {

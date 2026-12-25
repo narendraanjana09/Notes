@@ -133,6 +133,7 @@ val LocalEntrance = androidx.compose.runtime.compositionLocalOf { true }
  */
 object EntrancePlayed {
     private val played = mutableMapOf<String, Boolean>()
+    fun reset() = played.clear()
     /** True the first time [key] is claimed in this app session (play the animation); false afterwards (show directly). */
     fun claim(key: String): Boolean { if (played[key] == true) return false; played[key] = true; return true }
 }
@@ -263,12 +264,17 @@ fun IconButton(icon: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 }
 
 /** Rounded text field with the design's label, border and focus colour. */
+/** Shows what is typed in capitals. The text itself stays as typed: changing it in the middle of fast typing loses letters. */
+private val Capitals = VisualTransformation { t ->
+    androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(t.text.map { it.uppercaseChar() }.toCharArray().concatToString()), androidx.compose.ui.text.input.OffsetMapping.Identity)
+}
+
 @Composable
 fun LabeledField(
     label: String, value: String, onValueChange: (String) -> Unit, placeholder: String,
     modifier: Modifier = Modifier, password: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default,
     enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, boldLabel: Boolean = true,
-    onDone: (() -> Unit)? = null, singleLine: Boolean = true,
+    onDone: (() -> Unit)? = null, singleLine: Boolean = true, capitals: Boolean = false,
 ) {
     val c = N.c
     var focused by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -286,7 +292,7 @@ fun LabeledField(
                     value, onValueChange, enabled = enabled, singleLine = singleLine,
                     textStyle = style(N.t.jakarta, 16f, FontWeight.SemiBold, c.ink),
                     cursorBrush = SolidColor(c.accent),
-                    visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else VisualTransformation.None,
+                    visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else if (capitals) Capitals else VisualTransformation.None,
                     keyboardOptions = keyboard,
                     keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
                     modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },

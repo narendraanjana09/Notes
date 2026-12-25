@@ -126,6 +126,13 @@ actual suspend fun loadStoredImage(name: String, maxDim: Int): ImageBitmap? = wi
     }.getOrNull()
 }
 
+actual fun clearStoredFiles() {
+    val ctx = AndroidContext.app
+    imagesDir().deleteRecursively(); sharedDir().deleteRecursively()
+    ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+    cancelAll(ctx); ctx.deleteSharedPreferences("reminders")
+}
+
 actual fun deleteStoredImage(name: String) { File(imagesDir(), name).delete() }
 
 actual fun readStoredImageBytes(name: String): ByteArray? = File(imagesDir(), name).takeIf { it.exists() }?.readBytes()

@@ -87,6 +87,9 @@ class Prefs(private val store: DataStore<Preferences>) {
         )
     }
 
+    /** Back to a fresh install: every setting, the account and the lock. */
+    suspend fun clearAll() = store.edit { it.clear() }
+
     suspend fun current(): AppSettings = settings.first()
 
     suspend fun setOnboardingDone(v: Boolean) = store.edit { it[K.onboardingDone] = v }
@@ -120,7 +123,6 @@ class Prefs(private val store: DataStore<Preferences>) {
         val salt = p[K.lockSalt] ?: return false; val hash = p[K.lockHash] ?: return false
         return PasswordHash.same(PasswordHash.derive(password, salt, p[K.lockRounds] ?: PasswordHash.ROUNDS), hash)
     }
-    suspend fun removeLock() = store.edit { clearLock(it) }
     private fun clearLock(p: androidx.datastore.preferences.core.MutablePreferences) {
         p.remove(K.lockMethod); p.remove(K.lockSalt); p.remove(K.lockHash); p.remove(K.lockRounds); p.remove(K.lockHint)
     }

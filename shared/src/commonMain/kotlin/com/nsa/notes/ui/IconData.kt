@@ -16,7 +16,7 @@ object Ico {
     const val InfoCircle = "infoc3"
     const val Warning = "warn3"
     const val Phone = "phone3"
-    const val PasswordDots = "pwd3"
+    const val DotsBox = "dotsbox"
     const val LockPlain = "lock3"
     const val LockOpen = "lockop3"
     const val LockBody = "lockbd3"
@@ -223,7 +223,7 @@ object IconData {
         "infoc3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path>"""),
         "warn3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.1"></path>"""),
         "phone3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="7" y="3" width="10" height="18" rx="2.5"></rect><path d="M11 18h2"></path>"""),
-        "pwd3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="7" cy="12" r="1.3" fill="#B9560F"></circle><circle cx="12" cy="12" r="1.3" fill="#B9560F"></circle><circle cx="17" cy="12" r="1.3" fill="#B9560F"></circle><rect x="3" y="6" width="18" height="12" rx="4"></rect>"""),
+        "dotsbox" to IconSvg(24.0f, """<!--vb 0 0 24 24--><circle cx="7" cy="12" r="1.3" fill="#B9560F"></circle><circle cx="12" cy="12" r="1.3" fill="#B9560F"></circle><circle cx="17" cy="12" r="1.3" fill="#B9560F"></circle><rect x="3" y="6" width="18" height="12" rx="4"></rect>"""),
         "lock3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 018 0v3"></path>"""),
         "lockop3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 017.5-2"></path>"""),
         "lockbd3" to IconSvg(24.0f, """<!--vb 0 0 24 24--><rect x="5" y="11" width="14" height="10" rx="3"></rect>"""),

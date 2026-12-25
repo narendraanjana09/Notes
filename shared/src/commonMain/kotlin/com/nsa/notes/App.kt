@@ -59,6 +59,16 @@ private val OnboardOrder = listOf("splash", "onboarding", "welcome")
 
 @Composable
 fun App() {
+    // Where the system can't relaunch an app, "Clear Data" starts everything over from here instead: new state, new view model.
+    var run by remember { mutableStateOf(0) }
+    val store = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
+    androidx.compose.runtime.key(run) {
+        AppContent { if (!com.nsa.notes.data.platformRelaunch()) { com.nsa.notes.ui.EntrancePlayed.reset(); store?.viewModelStore?.clear(); run++ } }
+    }
+}
+
+@Composable
+private fun AppContent(onStartOver: () -> Unit) {
     val vm: AppViewModel = viewModel { AppViewModel() }
     val settings by vm.settings.collectAsState()
     val ready by vm.ready.collectAsState()
@@ -67,12 +77,12 @@ fun App() {
     androidx.compose.runtime.LaunchedEffect(ready) { if (ready) perfAppReady() }
     NotesTheme(s?.themeMode ?: com.nsa.notes.data.ThemeMode.System) {
         if (s == null || !ready) { Box(Modifier.fillMaxSize().let { it }) { com.nsa.notes.ui.Backdrop() }; return@NotesTheme }
-        AppRoot(vm, s)
+        AppRoot(vm, s, onStartOver)
     }
 }
 
 @Composable
-private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
+private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings, onStartOver: () -> Unit) {
     val start = "intro"
     val nav = rememberNav(start)
     // Entrance micro-animations play once per screen per app session; closing and reopening the app replays them.
@@ -80,6 +90,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     val trash by vm.trash.collectAsState()
     val folders by vm.folders.collectAsState()
     val busy by vm.busy.collectAsState()
+    val clearing by vm.clearing.collectAsState()
     val migrating by vm.migrating.collectAsState()
     val askSync by vm.askSync.collectAsState()
     val confirmName by vm.confirmName.collectAsState()
@@ -177,6 +188,8 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
     PlatformBackHandler(enabled = nav.stack.size > 1) { nav.pop() }
 
     val top = nav.top
+    val openTerms = { platformOpenUrl("https://narendraanjana09.github.io/Notes/terms.html") }
+    val openPrivacy = { platformOpenUrl("https://narendraanjana09.github.io/Notes/privacy.html") }
     val enterHome = { vm.finishOnboarding(); nav.reset("home") }
     val afterAuth = { vm.finishOnboarding(); nav.reset("home") }
 
@@ -249,7 +262,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                     route == "intro" -> IntroScreen { if (s.onboardingDone) nav.reset("home") else nav.reset("splash") }
                     route == "splash" -> SplashScreen({ nav.push("onboarding") }, { nav.reset("welcome") })
                     route == "onboarding" -> OrganiseScreen { nav.push("welcome") }
-                    route == "welcome" -> WelcomeScreen(busy, { if (!nav.pop()) nav.reset("splash") }, { vm.googleSignIn(afterAuth) }, { vm.appleSignIn(afterAuth) }, { enterHome() }, showSkip = !s.onboardingDone)
+                    route == "welcome" -> WelcomeScreen(busy, { if (!nav.pop()) nav.reset("splash") }, { vm.googleSignIn(afterAuth) }, { vm.appleSignIn(afterAuth) }, { enterHome() }, openTerms, openPrivacy, showSkip = !s.onboardingDone)
                     route == "home" && wideNav -> {
                         // Large windows: notes list on the left, the open note on the right (list-detail).
                         val firstId = notes.firstOrNull { !it.locked }?.id
@@ -278,7 +291,7 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                     route == "folders" -> FoldersScreen(folders, notes, trash.size, { nav.push(it) }, { newFolder = true }, showFab = !railFab)
                     route == "profile" -> ProfileScreen(
                         s, { nav.push("editprofile") }, vm::setViewMode, { nav.push("about") }, { nav.push("welcome") }, { confirmSignOut = true },
-                        vm::setTheme, setNotif, vm::setAutoSync, { confirmClear = true }, { nav.push("data") },
+                        vm::setTheme, setNotif, vm::setAutoSync, { nav.push("cleardata") }, { nav.push("data") },
                         { nav.push("reminders") }, openLocked,
                         // New users have no lock to change. Once one is set up this stays, whether or not any note is locked.
                         if (s.lockMethod != LockMethod.None) ({ lockNote = 0; confirmThen("change") }) else null,
@@ -287,9 +300,9 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
                     route == "editprofile" -> EditProfileScreen(s, { nav.pop() }, { name, photo -> vm.setUserName(name); vm.setUserPhoto(photo); vm.toast("Profile updated"); nav.pop() })
                     route == "reminders" -> com.nsa.notes.ui.screens.RemindersScreen(s, { nav.pop() }, setReminders, { reminders.test { ok -> vm.toast(if (ok) "Notification Sent" else "Allow notifications in system settings to get reminders") } })
                     route == "whatsnew" -> com.nsa.notes.ui.screens.WhatsNewScreen(com.nsa.notes.data.platformAppVersion) { nav.pop() }
-                    route == "terms" -> com.nsa.notes.ui.screens.TermsScreen { nav.pop() }
                     route == "data" -> DataTransferScreen({ nav.pop() }, doExport, doImport, { if (notes.any { it.locked }) confirmThen("readable") else runExport("readable") })
-                    route == "about" -> AboutScreen({ nav.pop() }, { nav.push("whatsnew") }, { nav.push("terms") }, { platformOpenUrl("https://narendraanjana09.github.io/Notes/privacy.html") })
+                    route == "cleardata" -> com.nsa.notes.ui.screens.ClearDataScreen(s.signedIn, { nav.pop() }, { confirmClear = true })
+                    route == "about" -> AboutScreen({ nav.pop() }, { nav.push("whatsnew") }, openTerms, openPrivacy)
                     route == "lock/setup" -> com.nsa.notes.ui.screens.LockSetupScreen(lockNext == "note", { nav.pop() }, { askPhone { vm.usePhoneLock(lockSetupDone) } }, { nav.push("lock/password") })
                     route == "lock/password" -> com.nsa.notes.ui.screens.SetPasswordScreen(
                         lockNext == "change" && s.lockMethod == LockMethod.Password, { nav.pop() },
@@ -404,7 +417,11 @@ private fun AppRoot(vm: AppViewModel, s: com.nsa.notes.data.AppSettings) {
         com.nsa.notes.ui.AutoSyncSheet(askSync && !migrating, { vm.answerSync(true) }, { vm.answerSync(false) })
         NewFolderDialog(newFolder, { n, st -> vm.addFolder(n, st); newFolder = false }, { newFolder = false })
         ConfirmDialog(confirmSignOut, "Sign out of your account? Your notes stay on this device.", "Sign out", { confirmSignOut = false; vm.signOut { vm.toast("Signed out") } }, { confirmSignOut = false })
-        ConfirmDialog(confirmClear, "Delete your account? This permanently erases your notes and pictures from this device and from the cloud, and deletes your account. This can't be undone.", "Delete account", { confirmClear = false; vm.clearAllData { nav.reset("intro") } }, { confirmClear = false })
+        ConfirmDialog(
+            confirmClear, if (s.signedIn) "Clear all data? Your notes, pictures and settings will be erased from this device and the cloud, and your account will be deleted. This can't be undone." else "Clear all data? Your notes, pictures and settings will be erased from this device. This can't be undone.",
+            "Clear Data", { confirmClear = false; vm.clearAllData { reminders.disable(); onStartOver() } }, { confirmClear = false },
+        )
+        com.nsa.notes.ui.screens.ClearingScreen(clearing)
         }
     }
 }

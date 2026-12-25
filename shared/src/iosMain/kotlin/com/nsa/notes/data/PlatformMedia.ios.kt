@@ -164,6 +164,13 @@ actual suspend fun loadStoredImage(name: String, maxDim: Int): ImageBitmap? = wi
     }.getOrNull()
 }
 
+actual fun clearStoredFiles() {
+    val fm = NSFileManager.defaultManager
+    fm.removeItemAtPath(imagesDir(), error = null)
+    val tmp = platform.Foundation.NSTemporaryDirectory()
+    fm.contentsOfDirectoryAtPath(tmp, error = null)?.forEach { fm.removeItemAtPath(tmp + "/" + it, error = null) }   // shared pictures and exported zips
+}
+
 actual fun deleteStoredImage(name: String) {
     NSFileManager.defaultManager.removeItemAtPath(imagesDir() + "/" + name, error = null)
 }

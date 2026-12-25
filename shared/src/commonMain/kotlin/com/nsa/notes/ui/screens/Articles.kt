@@ -39,17 +39,3 @@ fun WhatsNewScreen(version: String, onBack: () -> Unit) = ArticlePage(
         "Daily reminders" to "A gentle nudge in the morning and evening. Choose either one, both or none.",
     ), onBack,
 )
-
-@Composable
-fun TermsScreen(onBack: () -> Unit) = ArticlePage(
-    "Terms of Service", "By using Notes you agree to these terms. They are short on purpose.",
-    listOf(
-        "Your notes are yours" to "You own everything you write, draw or add. We only store and sync it so the app can work for you.",
-        "Your account" to "You can use Notes without an account. If you sign in, keep access to that Google or Apple account safe, since it opens your synced notes.",
-        "Locked notes" to "If you choose a separate password for locked notes, we never receive it and can't reset it. If you forget it, those notes can't be recovered.",
-        "Fair use" to "Don't use Notes to break the law, or to disrupt or get around the security of the service.",
-        "Backups" to "We work to keep Notes reliable, but no app is free of faults. Export a backup from time to time if your notes matter to you.",
-        "No warranty" to "Notes is provided as it is. As far as the law allows, we aren't responsible for lost data or other losses that come from using it.",
-        "Ending things" to "You can stop at any time and delete your account and data in the app. We may update these terms, and will show the new ones here.",
-    ), onBack,
-)

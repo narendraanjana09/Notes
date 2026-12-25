@@ -348,7 +348,7 @@ private fun FolderTile(label: String, style: String, modifier: Modifier, highlig
 
 /** Welcome / sign-in prompt (screen 3). */
 @Composable
-fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApple: () -> Unit, onSkip: () -> Unit, showSkip: Boolean = true) {
+fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApple: () -> Unit, onSkip: () -> Unit, onTerms: () -> Unit, onPrivacy: () -> Unit, showSkip: Boolean = true) {
     val c = N.c
     Box(Modifier.fillMaxSize()) {
         Backdrop()
@@ -412,7 +412,9 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
                         if (com.nsa.notes.auth.AppleSignIn.available) appleBtn(Modifier)
                     }
                     androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString {
-                        append("By continuing you agree to our "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F))); append("Terms"); pop(); append(" and "); pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F))); append("Privacy Policy"); pop()
+                        val look = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F)), pressedStyle = androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F).copy(alpha = .5f)))
+                        fun link(text: String, open: () -> Unit) { pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(text, look) { open() }); append(text); pop() }
+                        append("By continuing you agree to our "); link("Terms", onTerms); append(" and "); link("Privacy Policy", onPrivacy)
                     }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 340.dp).padding(bottom = 8.dp).fadeUp(700, 600), style = com.nsa.notes.ui.style(N.t.jakarta, 12f, FontWeight.SemiBold, c.muted, lineHeight = 1.5f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                 }
             }

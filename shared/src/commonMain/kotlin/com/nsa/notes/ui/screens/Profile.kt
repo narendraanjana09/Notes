@@ -201,7 +201,7 @@ fun ProfileScreen(
                         RowDivider()
                         SettingRow(Ico.Upload, "Import & export data", onData)
                         RowDivider()
-                        SettingRow(Ico.Trash, "Delete account & data", onClearData)
+                        SettingRow(Ico.Trash, "Clear Data", onClearData)
                     }
                 }
                 Column(Modifier.padding(top = 20.dp).enterIn(400)) {
