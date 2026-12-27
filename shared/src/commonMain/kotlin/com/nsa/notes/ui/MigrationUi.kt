@@ -151,7 +151,7 @@ fun ConfirmNameSheet(account: com.nsa.notes.auth.AuthOutcome.Success?, busy: Boo
                     .background(c.surface, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .pointerInput(Unit) { detectTapGestures {} }   // keeps taps off the page behind
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp + navBottom()),
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = bottomGap(24.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(width = 40.dp, height = 4.dp).clip(CircleShape).background(c.outline))

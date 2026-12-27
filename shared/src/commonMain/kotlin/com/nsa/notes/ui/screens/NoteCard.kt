@@ -106,7 +106,7 @@ fun NoteCard(
     val blocks = androidx.compose.runtime.remember(note.body) { NoteBody.parse(note.body) }
     val checks = androidx.compose.runtime.remember(blocks) { blocks.filterIsInstance<Block.Check>() }
     Column(
-        modifier.fadeUp(delayMs = 250 + (index.coerceAtMost(8)) * 50, durationMs = 600).clip(shape).background(c.tone(style.bg))
+        modifier.fadeUp(delayMs = index.coerceAtMost(8) * 30, durationMs = 350).clip(shape).background(c.tone(style.bg))
             .then(if (selected == true) Modifier.border(2.dp, c.accent, shape) else Modifier)
             .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
             .pressable(onLongClick = if (actions != null) ({ focusManager.clearFocus(); menuOpen = true }) else onLongClick, onClick = onClick).padding(16.dp),
@@ -120,19 +120,24 @@ fun NoteCard(
             else if (note.pinned) SvgIcon(Ico.Pin, size = 16.dp, tint = c.accent, strokeWidth = 2f, filled = true)
             else if (note.locked) SvgIcon(Ico.Lock, size = 16.dp, tint = accent, strokeWidth = 2f)
         }
-        if (showFolder) Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        val tag = folder?.name?.takeIf { showFolder }   // a note without a folder has no tag
+        if (tag != null) Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = if (c.dark) 0.12f else 0.65f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
-                T(folder?.name ?: "Notes", 11f, FontWeight.Bold, accent, maxLines = 1)
+                T(tag, 11f, FontWeight.Bold, accent, maxLines = 1)
             }
             mark()
         }
-        Row(Modifier.padding(top = if (showFolder) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            T(note.title.ifBlank { "Untitled" }, 17f, FontWeight.ExtraBold, c.ink, Modifier.weight(1f), letterSpacing = -0.3f, lineHeight = 1.2f, maxLines = 3)
-            if (!showFolder) Box(Modifier.padding(top = 2.dp)) { mark() }
+        // A note without a title starts with whatever is in it.
+        val titled = note.title.isNotBlank(); val markHere = tag == null && (selected != null || note.pinned || note.locked)
+        if (titled || markHere) Row(Modifier.fillMaxWidth().padding(top = if (tag != null) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            if (titled) T(note.title, 17f, FontWeight.ExtraBold, c.ink, Modifier.weight(1f), letterSpacing = -0.3f, lineHeight = 1.2f, maxLines = 3)
+            if (markHere) Box(Modifier.padding(top = 2.dp)) { mark() }
         }
+        val first = !titled && !markHere && tag == null   // nothing above the content, so no gap either
+        val media = blocks.any { it is Block.Image || it is Block.Drawing }
         if (!note.locked) {
             blocks.firstOrNull { it is Block.Image || it is Block.Drawing }?.let { b ->
-                Box(Modifier.padding(top = 10.dp)) {
+                Box(Modifier.padding(top = if (first) 0.dp else 10.dp)) {
                     if (b is Block.Image) NoteImage(b.name, Modifier.fillMaxWidth().aspectRatio(330f / 233f), fixedHeight = true)
                     else if (b is Block.Drawing) DrawingView(b.data, radius = 10)
                     val pictures = blocks.count { it is Block.Image }
@@ -148,12 +153,12 @@ fun NoteCard(
                 }
             }
             if (checks.isNotEmpty()) {
-                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(top = if (first && !media) 0.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     checks.take(4).forEach { MiniCheck(it.text, it.done) }
                 }
             } else {
                 val preview = androidx.compose.runtime.remember(note.body) { NoteBody.plain(note.body).lines().filter { it != "[Image]" && it != "[Drawing]" }.joinToString("\n").trim() }
-                if (preview.isNotBlank()) T(preview, 13f, FontWeight.SemiBold, c.ink2, Modifier.padding(top = 8.dp), lineHeight = 1.45f, maxLines = 6)
+                if (preview.isNotBlank()) T(preview, 13f, FontWeight.SemiBold, c.ink2, Modifier.padding(top = if (first && !media) 0.dp else 8.dp), lineHeight = 1.45f, maxLines = 6)
             }
         }
         T(friendlyDate(note.updatedAt), 11f, FontWeight.Bold, c.muted, Modifier.padding(top = 12.dp))

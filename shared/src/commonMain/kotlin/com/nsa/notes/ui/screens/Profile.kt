@@ -36,6 +36,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nsa.notes.data.AppSettings
@@ -56,6 +60,7 @@ import com.nsa.notes.ui.fadeUp
 import com.nsa.notes.ui.enterIn
 import com.nsa.notes.ui.navBottom
 import com.nsa.notes.ui.pop
+import com.nsa.notes.ui.hidesKeyboard
 import com.nsa.notes.ui.pressable
 import com.nsa.notes.ui.safeTop
 import com.nsa.notes.ui.SvgImage
@@ -103,11 +108,12 @@ fun SettingRow(
 private fun RowDivider() = Divider(Modifier.padding(start = 68.dp, end = 18.dp))
 
 @Composable
-fun Switch(checked: Boolean, onChange: (Boolean) -> Unit) {
+fun Switch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = N.c
     val bg by animateColorAsState(if (checked) c.accent else if (c.dark) Color(0xFF4A372B) else Color(0xFFE3D3C6), tween(220), label = "swbg")
     val x by animateDpAsState(if (checked) 25.dp else 3.dp, androidx.compose.animation.core.spring(0.6f, 600f), label = "swx")
-    Box(Modifier.size(52.dp, 30.dp).clip(RoundedCornerShape(15.dp)).background(bg).pressable(scaleDown = 0.94f) { onChange(!checked) }) {
+    Box(Modifier.size(52.dp, 30.dp).clip(RoundedCornerShape(15.dp)).background(bg).pressable(scaleDown = 0.94f) { onChange(!checked) }
+        .semantics { contentDescription = label; toggleableState = ToggleableState(checked) }) {
         Box(Modifier.offset(x, 3.dp).size(24.dp).shadow(2.dp, CircleShape).background(Color.White, CircleShape))
     }
 }
@@ -177,7 +183,7 @@ fun ProfileScreen(
                             Segmented(listOf("Light", "Dark", "System"), settings.themeMode.ordinal) { onTheme(ThemeMode.entries[it]) }
                         }
                         if (com.nsa.notes.ui.DarkModeEnabled) RowDivider()
-                        SettingRow(Ico.Bell, "Notifications", trailing = { Switch(settings.notifications, onNotifications) })
+                        SettingRow(Ico.Bell, "Notifications", trailing = { Switch("Notifications", settings.notifications, onNotifications) })
                         RowDivider()
                         SettingRow(Ico.Alarm, "Daily reminders", onReminders)
                         RowDivider()
@@ -197,7 +203,7 @@ fun ProfileScreen(
                 Column(Modifier.padding(top = 20.dp).enterIn(320)) {
                     SectionTitle("Data")
                     Card(0) {
-                        SettingRow(Ico.Sync, "Auto Sync", subtitle = "Sync your notes across devices", height = 64.dp, trailing = { Switch(settings.autoSync, onAutoSync) })
+                        SettingRow(Ico.Sync, "Auto Sync", subtitle = "Sync your notes across devices", height = 64.dp, trailing = { Switch("Auto Sync", settings.autoSync, onAutoSync) })
                         RowDivider()
                         SettingRow(Ico.Upload, "Import & export data", onData)
                         RowDivider()
@@ -239,10 +245,12 @@ fun EditProfileScreen(settings: AppSettings, onBack: () -> Unit, onSave: (String
         picked.firstOrNull()?.let { photo = it }
     }
     val onPhoto: () -> Unit = { pick() }
+    val changed = name.trim() != settings.userName.trim() || photo != settings.userPhoto
+    val keys = androidx.compose.ui.platform.LocalFocusManager.current
     Box(Modifier.fillMaxSize()) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().imePadding()) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize().hidesKeyboard().imePadding()) {
                 TopBar("Edit profile", onBack)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.padding(top = 30.dp).fadeUp(150), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -255,7 +263,7 @@ fun EditProfileScreen(settings: AppSettings, onBack: () -> Unit, onSave: (String
                         T("Change photo", 15f, FontWeight.Medium, c.accentDark, Modifier.padding(top = 14.dp).pressable(onClick = onPhoto))
                     }
                     Column(Modifier.padding(top = 36.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        LabeledField("Full name", name, { name = it }, "Your name", Modifier.fadeUp(250), boldLabel = false, onDone = { onSave(name, photo) })
+                        LabeledField("Full name", name, { name = it }, "Your name", Modifier.fadeUp(250), boldLabel = false, onDone = { if (changed) onSave(name, photo) else keys.clearFocus() })
                         Column(Modifier.fadeUp(350)) {
                             LabeledField("Email", settings.userEmail, {}, "—", enabled = false, boldLabel = false,
                                 trailing = { SvgIcon(Ico.LockSmall, size = 18.dp, tint = c.muted, strokeWidth = 2.2f) })
@@ -265,7 +273,7 @@ fun EditProfileScreen(settings: AppSettings, onBack: () -> Unit, onSave: (String
                         }
                     }
                 }
-                Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 40.dp + navBottom()).fadeUp(450)) { PrimaryButton("Save changes", { onSave(name, photo) }, weight = FontWeight.Medium) }
+                Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = com.nsa.notes.ui.bottomGap(40.dp)).fadeUp(450)) { PrimaryButton("Save changes", { onSave(name, photo) }, weight = FontWeight.Medium, enabled = changed) }
             }
         }
     }
@@ -275,7 +283,7 @@ fun EditProfileScreen(settings: AppSettings, onBack: () -> Unit, onSave: (String
 fun TopBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val c = N.c
     Row(Modifier.padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
         Display(title, 24f, c.ink, Modifier.weight(1f).padding(start = 8.dp), 1.1f, -1f)
         trailing?.invoke()
     }
@@ -292,7 +300,7 @@ fun AboutScreen(onBack: () -> Unit, onWhatsNew: () -> Unit, onTerms: () -> Unit,
             Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
                 // Above the scrolling page, which fills the screen and would otherwise take the taps meant for the back button.
                 Box(Modifier.zIndex(1f).padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.barTop()).height(com.nsa.notes.ui.EditorBar).fillMaxWidth().fadeUp(50), contentAlignment = Alignment.Center) {
-                    Box(Modifier.align(Alignment.CenterStart).offset((-8).dp).size(44.dp).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+                    Box(Modifier.align(Alignment.CenterStart).offset((-8).dp).size(44.dp).pressable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Display("About Us", 22f, c.ink, lineHeight = 1.1f, letterSpacing = -0.5f)
                 }
                 val scroll = rememberScrollState()
@@ -333,9 +341,9 @@ fun RemindersScreen(settings: AppSettings, onBack: () -> Unit, onChange: (mornin
         T("A gentle nudge to jot something down, once in the morning and once in the evening.", 14.5f, FontWeight.Normal, c.ink2, Modifier.fadeUp(100), lineHeight = 1.5f)
         Column(Modifier.padding(top = 16.dp)) {
             Card(150) {
-                SettingRow(Ico.Sun, "Morning", trailing = { Switch(morning) { onChange(it, evening) } })
+                SettingRow(Ico.Sun, "Morning", trailing = { Switch("Morning", morning) { onChange(it, evening) } })
                 RowDivider()
-                SettingRow(Ico.EveningMoon, "Evening", trailing = { Switch(evening) { onChange(morning, it) } })
+                SettingRow(Ico.EveningMoon, "Evening", trailing = { Switch("Evening", evening) { onChange(morning, it) } })
             }
         }
     }
@@ -351,14 +359,14 @@ fun DataTransferScreen(onBack: () -> Unit, onExport: () -> Unit, onImport: () ->
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
                 Row(Modifier.padding(start = 24.dp, end = 24.dp, top = com.nsa.notes.ui.titleBarTop()).height(56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                     Display("Import & export", 28f, c.ink, Modifier.weight(1f), 1.2f, -0.8f)
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 40.dp + navBottom())) {
                     SectionTitle("Backup")
                     Card(300) {
-                        SettingRow(Ico.Upload, "Export backup", onExport, subtitle = "Zip with notes, pictures and settings", height = 64.dp); RowDivider()
-                        SettingRow(Ico.Database, "Import backup", onImport, subtitle = "Restore from a Notes zip", height = 64.dp)
+                        SettingRow(Ico.Upload, "Export backup", onExport, subtitle = "ZIP file with notes, pictures and settings", height = 64.dp); RowDivider()
+                        SettingRow(Ico.Database, "Import backup", onImport, subtitle = "Restore from a Notes ZIP file", height = 64.dp)
                     }
                     Column(Modifier.padding(top = 20.dp)) {
                         SectionTitle("Your data")

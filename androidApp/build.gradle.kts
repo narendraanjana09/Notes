@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeMultiplatform)
@@ -5,6 +7,9 @@ plugins {
     alias(libs.plugins.googleServices)
     alias(libs.plugins.crashlytics)
 }
+
+// The version is shared with the iPhone app.
+val appVersion = Properties().apply { rootProject.file("Version.xcconfig").inputStream().use { load(it) } }
 
 android {
     namespace = "com.nsa.notes"
@@ -15,8 +20,8 @@ android {
         applicationId = "com.nsa.notes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.0.0"
+        versionCode = appVersion.getProperty("CURRENT_PROJECT_VERSION").trim().toInt()
+        versionName = appVersion.getProperty("MARKETING_VERSION").trim()
     }
     // Upload key lives outside the repo; its path and passwords come from ~/.gradle/gradle.properties.
     signingConfigs {

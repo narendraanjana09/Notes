@@ -47,6 +47,13 @@ actual fun platformOpenUrl(url: String) {
     runCatching { ctx.startActivity(i) }
 }
 
+actual fun platformEmail(address: String, onProblem: () -> Unit) {
+    val ctx = AndroidContext.activity ?: AndroidContext.app
+    val i = Intent(Intent.ACTION_SENDTO, "mailto:$address".toUri())   // SENDTO opens mail apps only
+    if (ctx !is android.app.Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(i) }.onFailure { onProblem() }
+}
+
 actual fun platformRateApp(onProblem: (String) -> Unit) {
     val ctx = AndroidContext.activity ?: AndroidContext.app
     val id = AndroidContext.app.packageName

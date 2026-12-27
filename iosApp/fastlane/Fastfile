@@ -1,0 +1,127 @@
+default_platform(:ios)
+
+APP = "com.nsa.notes.ios"
+EXTENSION = "com.nsa.notes.ios.migration"
+TEAM = "NMBGRS6RZT"
+VERSION_FILE = File.expand_path("../../Version.xcconfig", __dir__)
+
+# fastlane/.env (git-ignored) holds ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH.
+def api_key
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_filepath: File.expand_path(ENV.fetch("ASC_KEY_PATH")),
+    duration: 1200,
+    in_house: false,
+  )
+end
+
+# Apple checks a build after the upload and can still refuse it, so wait for its answer.
+def wait_for_apple(version, build)
+  client = Spaceship::ConnectAPI
+  client.token ||= Spaceship::ConnectAPI::Token.from(filepath: nil, hash: lane_context[SharedValues::APP_STORE_CONNECT_API_KEY])
+  app = client::App.find(APP)
+  40.times do
+    uploads = client.client.test_flight_request_client.get("v1/apps/#{app.id}/buildUploads").body["data"].map { |u| u["attributes"] }
+    state = uploads.find { |u| u["cfBundleShortVersionString"] == version && u["cfBundleVersion"] == build.to_s }&.dig("state") || {}
+    UI.user_error!("Apple refused the build: #{state["errors"].map { |e| e["description"] }.join(" ")}") if state["state"] == "FAILED"
+    return UI.success("Notes #{version} (#{build}) is on TestFlight") if state["state"] == "COMPLETE"
+    UI.message("Waiting for Apple to check the build…")
+    sleep(20)
+  end
+  UI.important("Uploaded, but Apple is still checking it. Look in App Store Connect, under TestFlight.")
+end
+
+# Production versions end in .0 (1.2.0, 1.3.0 … 1.9.0, 2.0.0). The numbers in between (1.2.1, 1.2.2 …) are test builds.
+def next_test_version(version)
+  major, minor, patch = version.split(".").map(&:to_i)
+  "#{major}.#{minor}.#{patch + 1}"
+end
+
+def next_production_version(version)
+  major, minor, = version.split(".").map(&:to_i)
+  minor == 9 ? "#{major + 1}.0.0" : "#{major}.#{minor + 1}.0"
+end
+
+def saved_version
+  settings = File.read(VERSION_FILE)
+  [settings[/^MARKETING_VERSION = (.+)$/, 1].strip, settings[/^CURRENT_PROJECT_VERSION = (\d+)/, 1].to_i]
+end
+
+def on_testflight?(key, version, build)
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(filepath: nil, hash: key)
+  Spaceship::ConnectAPI::App.find(APP).get_builds(filter: { version: build.to_s, "preReleaseVersion.version" => version })
+                            .any? { |b| b.processing_state == "VALID" }
+end
+
+platform :ios do
+  # Saves the version in the file Android also reads, then builds and uploads. A failed upload puts the old version back.
+  def build_and_upload(key, version, build)
+    before = File.read(VERSION_FILE)
+    File.write(VERSION_FILE, before.sub(/^MARKETING_VERSION = .+$/, "MARKETING_VERSION = #{version}")
+                                   .sub(/^CURRENT_PROJECT_VERSION = .+$/, "CURRENT_PROJECT_VERSION = #{build}"))
+    UI.message("Building Notes #{version} (#{build})")
+
+    # Archiving signs for development and registers the app ids with Apple if they are missing.
+    # Exporting signs again with the distribution certificate on this Mac and the App Store profiles.
+    archive = File.expand_path("../release/Notes.xcarchive", __dir__)
+    sh("cd .. && xcodebuild archive -quiet -project iosApp.xcodeproj -scheme iosApp -configuration Release " \
+       "-destination 'generic/platform=iOS' -archivePath '#{archive}' -allowProvisioningUpdates " \
+       "-authenticationKeyPath '#{File.expand_path(ENV.fetch("ASC_KEY_PATH"))}' " \
+       "-authenticationKeyID '#{ENV.fetch("ASC_KEY_ID")}' -authenticationKeyIssuerID '#{ENV.fetch("ASC_ISSUER_ID")}'", log: false)
+
+    profiles = [APP, EXTENSION].to_h do |id|
+      get_provisioning_profile(api_key: key, app_identifier: id, output_path: "release/profiles")
+      [id, lane_context[SharedValues::SIGH_NAME]]
+    end
+    build_app(
+      project: "iosApp.xcodeproj",
+      scheme: "iosApp",
+      skip_build_archive: true,
+      archive_path: archive,
+      output_directory: "release",
+      output_name: "Notes.ipa",
+      export_method: "app-store",
+      export_options: { signingStyle: "manual", signingCertificate: "Apple Distribution", teamID: TEAM, provisioningProfiles: profiles },
+    )
+    upload_to_testflight(api_key: key, app_identifier: APP, ipa: "release/Notes.ipa", skip_waiting_for_build_processing: true)
+    before = nil   # Apple has this number now, so it can't be used again
+    wait_for_apple(version, build)
+  ensure
+    File.write(VERSION_FILE, before) if before
+  end
+
+  desc "Build and upload the next test version to TestFlight (2.0.1, 2.0.2 …). [version:X.Y.Z] picks another"
+  lane :beta do |options|
+    version, build = saved_version
+    build_and_upload(api_key, options[:version] || next_test_version(version), build + 1)
+  end
+
+  desc "Build the next production version (2.1.0 …) and put it on the App Store page. Nothing is sent to Apple's review: do that in App Store Connect"
+  lane :production do |options|
+    key = api_key
+    version, build = saved_version
+    # Run again after a failure, it carries on with the production build that is already there.
+    unless options[:version].nil? && version.end_with?(".0") && on_testflight?(key, version, build)
+      version = options[:version] || next_production_version(version)
+      UI.user_error!("Production versions end in .0") unless version.end_with?(".0")
+      build += 1
+      build_and_upload(key, version, build)
+    end
+    20.times { on_testflight?(key, version, build) ? break : sleep(20) }
+    upload_to_app_store(
+      api_key: key,
+      app_identifier: APP,
+      app_version: version,
+      build_number: build.to_s,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: false,
+      automatic_release: false,
+      run_precheck_before_submit: false,
+      force: true,
+    )
+    UI.success("Notes #{version} (#{build}) is on its App Store version. Send it for review in App Store Connect.")
+  end
+end

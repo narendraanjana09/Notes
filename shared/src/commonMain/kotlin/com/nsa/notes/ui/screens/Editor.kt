@@ -1,20 +1,19 @@
 package com.nsa.notes.ui.screens
 
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.mutableIntStateOf
-import com.nsa.notes.ui.NewFolderDialog
+import com.nsa.notes.ui.FolderDialog
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -80,6 +79,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import com.nsa.notes.data.Block
 import com.nsa.notes.data.FolderEntity
@@ -220,7 +220,7 @@ private fun List<Line>.serialize(): String = NoteBody.serialize(map { it.toBlock
 
 /**
  * The note editor: title, folder chip, block-based body (text, checklist, bullets, headings, dividers, pictures,
- * drawings), a compact floating toolbar, rearrange mode, note menu, share sheet and the delete confirmation.
+ * drawings), a compact floating toolbar, items that can be held and dragged, note menu, share sheet and the delete confirmation.
  * Edits autosave silently.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -239,6 +239,8 @@ fun EditorScreen(
     onCreateFolder: (String, String, (Long) -> Unit) -> Unit = { _, _, _ -> }, notes: List<NoteEntity> = emptyList(), onEdit: () -> Unit = {}, onViewImage: (List<String>, Int) -> Unit = { _, _ -> },
     /** Asks the app to lock or unlock the saved note; the first lock of all goes through the setup pages. */
     onLock: (Long, Boolean) -> Unit = { _, _ -> },
+    /** The saved note was left with nothing in it. */
+    onEmptied: (Long) -> Unit = {},
 ) {
     val viewOnly = LocalEditorEmbedded.current
     val c = N.c
@@ -274,7 +276,6 @@ fun EditorScreen(
     var drawing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }   // null = closed, -1 = new drawing, else index of the line being edited (ids change when the screen is recreated)
     var elementMenu by remember { mutableStateOf<Long?>(null) }
     var pendingRemove by remember { mutableStateOf<Long?>(null) }
-    var rearrange by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val isNew = noteId == null
     val density = androidx.compose.ui.platform.LocalDensity.current
     val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
@@ -311,34 +312,31 @@ fun EditorScreen(
         if (prev != null && prev != bodyNow) { undoStack.add(prev); if (undoStack.size > 100) undoStack.removeAt(0); redoStack.clear(); lastRecorded = bodyNow }
     }
     fun applyBody(b: String) {
-        val hadFocus = focusedLine >= 0
         if (b != bodyNow) applying = true; lastRecorded = b
-        val blocks = NoteBody.parse(b).ifEmpty { listOf(Block.Paragraph("")) }
-        val fresh = blocks.map { it.toLine(-1L) }
-        val sameShape = fresh.size == lines.size && fresh.indices.all { fresh[it].kind == lines[it].kind }
-        var target = -1; var cursor = 0
-        if (sameShape) {
-            // Update in place: ids stay, so the focused field (and the keyboard) is untouched.
-            for (i in fresh.indices) {
-                val old = lines[i]; val nw = fresh[i]
-                if (old.kind.isText && old.text != nw.text) {
-                    var p = 0; val m = minOf(old.text.length, nw.text.length)
-                    while (p < m && old.text[p] == nw.text[p]) p++
-                    var sfx = 0
-                    while (sfx < m - p && old.text[old.text.length - 1 - sfx] == nw.text[nw.text.length - 1 - sfx]) sfx++
-                    target = i; cursor = nw.text.length - sfx
-                } else if (target < 0 && old.kind.isText && (old.fmt != nw.fmt || old.done != nw.done)) { target = i; cursor = old.value.selection.end.coerceAtMost(nw.text.length) }
-                old.fmt = nw.fmt; old.done = nw.done
-                old.value = TextFieldValue(nw.text, if (i == target) TextRange(cursor) else TextRange(old.value.selection.end.coerceAtMost(nw.text.length)))
-            }
-        } else {
-            val before = lines.map { it.text to it.kind }
-            lines.clear(); blocks.forEach { lines.add(it.toLine(nextId++)) }
-            target = lines.indices.firstOrNull { i -> before.getOrNull(i) != (lines[i].text to lines[i].kind) } ?: 0
-            if (!lines[target].kind.isText) target = lines.indices.firstOrNull { lines[it].kind.isText } ?: -1
-            if (target >= 0) { cursor = lines[target].text.length; lines[target].value = lines[target].value.copy(selection = TextRange(cursor)) }
-        }
-        if (hadFocus && !rearrange && target >= 0 && lines[target].id != focusedLine) focusRequest = lines[target].id
+        val fresh = NoteBody.parse(b).ifEmpty { listOf(Block.Paragraph("")) }.map { it.toLine(nextId++) }
+        val old = lines.toList()
+        fun same(x: Line, y: Line) = x.kind == y.kind && x.text == y.text && x.fmt == y.fmt && x.done == y.done
+        // Lines before and after the change are kept as they are.
+        val m = minOf(old.size, fresh.size)
+        var head = 0; while (head < m && same(old[head], fresh[head])) head++
+        var tail = 0; while (tail < m - head && same(old[old.size - 1 - tail], fresh[fresh.size - 1 - tail])) tail++
+        val next = old.subList(0, head) + fresh.subList(head, fresh.size - tail) + old.subList(old.size - tail, old.size)
+        // The caret goes to the end of the change, or to the nearest line when that was removed.
+        val changed = head until fresh.size - tail
+        val target = changed.lastOrNull { next[it].kind.isText } ?: (head - 1 downTo 0).firstOrNull { next[it].kind.isText } ?: next.indices.firstOrNull { next[it].kind.isText }
+        val from = old.firstOrNull { it.id == focusedLine && it.kind.isText }
+        if (target == null) { lines.clear(); lines.addAll(next); return }
+        val goal = next[target]
+        val was = if (target < old.size && target in changed) old[target].text else goal.text
+        var sfx = 0
+        if (was != goal.text) { val n = minOf(was.length, goal.text.length); var p = 0; while (p < n && was[p] == goal.text[p]) p++; while (sfx < n - p && was[was.length - 1 - sfx] == goal.text[goal.text.length - 1 - sfx]) sfx++ }
+        val caret = TextRange(goal.text.length - sfx)
+        if (from == null) { goal.value = TextFieldValue(goal.text, caret); lines.clear(); lines.addAll(next); return }
+        // The field with the caret takes the place of the target line instead of giving up the focus: then the keyboard doesn't move.
+        val text = goal.text; val kind = goal.kind; val fmt = goal.fmt; val done = goal.done
+        val result = next.mapIndexed { i, l -> if (i == target) from else if (l === from) Line(nextId++, l.kind, l.text, l.done, l.fmt) else l }
+        from.kind = kind; from.fmt = fmt; from.done = done; from.value = TextFieldValue(text, caret)
+        lines.clear(); lines.addAll(result)
     }
     fun flushHistory() { val prev = lastRecorded; if (prev != null && prev != bodyNow) { undoStack.add(prev); lastRecorded = bodyNow; redoStack.clear() } }
     fun undo() { flushHistory(); if (undoStack.isEmpty()) return; val cur = bodyNow; redoStack.add(cur); applyBody(undoStack.removeAt(undoStack.lastIndex)) }
@@ -383,10 +381,20 @@ fun EditorScreen(
         if (!unsaved()) return@LaunchedEffect
         delay(350); persist()
     }
+    fun hasContent() = title.isNotBlank() || lines.any { !it.kind.isText || it.text.isNotBlank() }
     fun close() {
         if (closing) return
         closing = true
-        scope.launch { focusManager.clearFocus(); if (unsaved()) persist(); delay(60); onClose() }
+        scope.launch {
+            focusManager.clearFocus()
+            // A note with nothing in it is no note: it isn't saved, and one that was emptied goes.
+            if (!viewOnly && loaded && lines.isNotEmpty() && !hasContent()) {
+                gone = true
+                saveLock.withLock { }   // a save under way may only now be giving a new note its id
+                if (id != 0L) onEmptied(id)
+            } else if (unsaved()) persist()
+            delay(60); onClose()
+        }
     }
     if (!LocalEditorEmbedded.current) com.nsa.notes.PlatformBackHandler(true) { close() }
 
@@ -433,31 +441,63 @@ fun EditorScreen(
         val t = styleTargets(); val on = !isStyled(flag)
         t.forEach { (l, a, b) -> l.setSpans(if (on) addRange(l.spans, flag, a, b) else removeRange(l.spans, flag, a, b)) }
     }
+    /** [l] with a mark of the whole line turned into a range, so that a part of it can be changed. */
+    fun splitMark(l: Line, flag: Char) {
+        val fl = fmtFlags(l.fmt); if (flag !in fl) return
+        l.fmt = joinFmt(fl.replace(flag.toString(), ""), spansString(addRange(l.spans, flag, 0, l.text.length)))
+    }
     fun clearStyle() {
         val whole = selectionLine() == null
         styleTargets().forEach { (l, a, b) ->
+            if (!whole) "ush".forEach { splitMark(l, it) }
             var sp = l.spans
             "biush".forEach { f -> sp = removeRange(sp, f, a, b) }
             l.setSpans(sp)
             if (whole) { l.fmt = joinFmt("", fmtSpans(l.fmt)); if (l.kind == Kind.Heading) l.kind = Kind.Para }
         }
     }
-    /** Underline / strike / highlight: only the selected text when there is a selection, otherwise the whole current line. */
+    /** The part of [l] with [flag] that the caret is in or just behind. */
+    fun runAtCaret(l: Line, flag: Char): Rng? {
+        val at = l.value.selection.end
+        return if (l.id != focusedLine) null else mergeSpans(l.spans).firstOrNull { it.flag == flag && at in it.a..it.b }
+    }
+    /** Without the spaces at its ends: a double tap or drag often takes one along, which would then count as "not all marked". */
+    fun trimmed(l: Line, a: Int, b: Int): Pair<Int, Int> {
+        var x = a; var y = b
+        while (x < y && l.text[x].isWhitespace()) x++
+        while (y > x && l.text[y - 1].isWhitespace()) y--
+        return if (x == y) a to b else x to y
+    }
+    fun markCovers(l: Line, flag: Char, a: Int, b: Int): Boolean {
+        val (x, y) = trimmed(l, a, b)
+        return flag in fmtFlags(l.fmt) || covers(l.spans, flag, x, y)
+    }
+    /**
+     * Underline / strike / highlight. With a selection: only the selected text. Without one: takes the mark off the line, or off
+     * the marked words the caret is in, and otherwise marks the whole line.
+     */
     fun isMarked(flag: Char): Boolean {
-        val sel = selectionLine()
-        if (sel != null) return covers(sel.first.spans, flag, sel.second, sel.third)
-        return lines.getOrNull(indexOfFocused())?.let { flag in fmtFlags(it.fmt) } == true
+        selectionLine()?.let { (l, a, b) -> return markCovers(l, flag, a, b) }
+        val l = lines.getOrNull(indexOfFocused()) ?: return false
+        return flag in fmtFlags(l.fmt) || runAtCaret(l, flag) != null
     }
     fun toggleMark(flag: Char) {
         val sel = selectionLine()
         if (sel != null) {
             val (l, a, b) = sel
-            l.setSpans(if (covers(l.spans, flag, a, b)) removeRange(l.spans, flag, a, b) else addRange(l.spans, flag, a, b))
+            val on = !markCovers(l, flag, a, b)
+            splitMark(l, flag)
+            l.setSpans(if (on) addRange(l.spans, flag, a, b) else removeRange(l.spans, flag, a, b))
             return
         }
         val l = lines.getOrNull(indexOfFocused()) ?: return
         if (!l.kind.isText) return
-        val fl = fmtFlags(l.fmt); l.fmt = joinFmt(if (flag in fl) fl.replace(flag.toString(), "") else (fl + flag).toList().sorted().joinToString(""), fmtSpans(l.fmt))
+        val fl = fmtFlags(l.fmt); val run = runAtCaret(l, flag)
+        when {
+            flag in fl -> l.fmt = joinFmt(fl.replace(flag.toString(), ""), spansString(l.spans.filter { it.flag != flag }))
+            run != null -> l.setSpans(removeRange(l.spans, flag, run.a, run.b))
+            else -> l.fmt = joinFmt((fl + flag).toList().sorted().joinToString(""), spansString(l.spans.filter { it.flag != flag }))
+        }
     }
 
     fun toggleKind(kind: Kind) {
@@ -473,15 +513,21 @@ fun EditorScreen(
         l.kind = if (l.kind == kind) Kind.Para else kind
     }
 
+    /** From the title to the first line of the note. */
+    fun toBody() {
+        val first = lines.firstOrNull()?.takeIf { it.kind.isText } ?: Line(nextId++, Kind.Para, "").also { lines.add(0, it) }
+        focusRequest = first.id
+    }
+
     /** Inserts non-text blocks (divider, pictures, drawing) after the focused line and moves the caret below them. */
     fun insertBlocks(kind: Kind, payloads: List<String>) {
         val i = indexOfFocused().coerceAtLeast(0)
         val cur = lines.getOrNull(i)
-        var at = i + 1
-        payloads.forEachIndexed { k, p ->
-            if (k == 0 && cur != null && cur.kind == Kind.Para && cur.text.isEmpty()) { cur.kind = kind; cur.value = TextFieldValue(p); at = i + 1 }
-            else { lines.add(at, Line(nextId++, kind, p)); at++ }
-        }
+        val fresh = payloads.map { Line(nextId++, kind, it) }
+        // An empty line just moves down: the caret stays in it, so the keyboard stays up.
+        if (cur != null && cur.kind == Kind.Para && cur.text.isEmpty()) { lines.addAll(i, fresh); focusRequest = cur.id; return }
+        lines.addAll(minOf(i + 1, lines.size), fresh)
+        val at = minOf(i + 1 + fresh.size, lines.size)
         val nl = Line(nextId++, Kind.Para, ""); lines.add(at, nl); focusRequest = nl.id
     }
     fun insertBlock(kind: Kind, payload: String = "") = insertBlocks(kind, listOf(payload))
@@ -559,6 +605,9 @@ fun EditorScreen(
         return true
     }
 
+    /** The share button stays in the top bar once there is a note; an empty new one has nothing to share yet. The menu offers Share only without the button. */
+    fun shareShown() = !isNew || hasContent()
+    fun openShare() { if (hasContent()) { focusManager.clearFocus(); shareSheet = true } else toast("Write something first") }
     fun imageNames() = lines.filter { it.kind == Kind.Image }.map { it.text }
     fun shareNote() {
         val n = snapshot()
@@ -571,10 +620,10 @@ fun EditorScreen(
         // Copies, so typing meanwhile can't change the picture. Empty lines at the end are left out.
         val body = lines.toList().dropLastWhile { it.kind.isText && it.text.isBlank() }.mapIndexed { i, l -> l.toBlock().toLine(i.toLong()) }
         if (body.isEmpty() && title.isBlank()) { toast("Write something first"); return }
-        val heading = title.trim(); val color = colorKey
+        val heading = title.trim(); val color = colorKey; val made = com.nsa.notes.data.longDate(if (createdAt == 0L) nowMillis() else createdAt)
         scope.launch {
             val pictures = body.filter { it.kind == Kind.Image }.map { it.text }.distinct().mapNotNull { n -> com.nsa.notes.data.loadStoredImage(n, 1200)?.let { n to it } }.toMap()
-            shot = NoteShot(heading, body, color, pictures)
+            shot = NoteShot(heading, made, body, color, pictures)
         }
     }
     fun elementMenuItems(el: Line): List<MenuItem> = buildList {
@@ -588,27 +637,25 @@ fun EditorScreen(
             if (el.kind == Kind.Divider) removeLine(el.id) else pendingRemove = el.id
         })
     }
-    fun enterRearrange() { focusManager.clearFocus(); flushHistory(); styleMode = false; elementMenu = null; menu = false; rearrange = true }
 
-    // Drag-to-reorder state (rearrange mode).
-    val tops = remember { androidx.compose.runtime.mutableStateMapOf<Long, Float>() }
-    val heights = remember { androidx.compose.runtime.mutableStateMapOf<Long, Float>() }
-    var dragId by remember { mutableLongStateOf(-1L) }
-    var dragStartTop by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0f) }
-    var dragY by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0f) }
-    /** Rearrange works on blocks: a run of consecutive text lines is one text box; a divider, picture or drawing is its own block. */
-    fun blockRanges(): List<IntRange> {
-        val r = mutableListOf<IntRange>(); var i = 0
-        while (i < lines.size) { var j = i; if (lines[i].kind.isText) while (j + 1 < lines.size && lines[j + 1].kind.isText) j++; r.add(i..j); i = j + 1 }
-        return r
+    // Hold an item, then drag it to another place.
+    val noteScroll = rememberScrollState()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val drag = remember(noteScroll, density) { NoteDrag(noteScroll, scope, haptics, density) }
+    var bodyFocused by remember { mutableStateOf(false) }
+    val typing by androidx.compose.runtime.rememberUpdatedState(bodyFocused && imeVisible)
+    androidx.compose.runtime.SideEffect {
+        drag.ids = { lines.map { it.id } }
+        drag.isPicture = { i -> lines.firstOrNull { it.id == i }?.kind.let { it == Kind.Image || it == Kind.Drawing } }
+        // While typing, holding a text selects it as everywhere else. An empty line has nothing to hold.
+        drag.canLift = { i -> lines.size > 1 && lines.firstOrNull { it.id == i }?.let { !it.kind.isText || (!typing && (it.text.isNotBlank() || it.kind == Kind.Check || it.kind == Kind.Bullet)) } == true }
+        drag.onLift = { focusManager.clearFocus(); flushHistory(); styleMode = false; elementMenu = null }
+        drag.onArrange = { o -> val byId = lines.associateBy { it.id }; val next = o.mapNotNull { byId[it] }; if (next.size == lines.size) { flushHistory(); lines.clear(); lines.addAll(next) } }
     }
-    fun reorderStep() {
-        val bs = blockRanges(); val bi = bs.indexOfFirst { r -> r.any { lines[it].id == dragId } }; if (bi < 0) return
-        val b = bs[bi]; val h = heights[lines[b.first].id] ?: return
-        val center = dragStartTop + dragY + h / 2f
-        fun move(to: Int) { val moved = lines.subList(b.first, b.last + 1).toList(); repeat(moved.size) { lines.removeAt(b.first) }; lines.addAll(to, moved) }
-        bs.getOrNull(bi + 1)?.let { d -> val t = tops[lines[d.first].id]; val dh = heights[lines[d.first].id]; if (t != null && dh != null && center > t + dh / 2f) { move(b.first + (d.last - d.first + 1)); return } }
-        bs.getOrNull(bi - 1)?.let { u -> val t = tops[lines[u.first].id]; val uh = heights[lines[u.first].id]; if (t != null && uh != null && center < t + uh / 2f) move(u.first) }
+    // A text field starts selecting after the same hold, so it waits (nearly) forever unless something is being typed.
+    val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
+    val fieldConfig = remember(viewConfig) {
+        object : androidx.compose.ui.platform.ViewConfiguration by viewConfig { override val longPressTimeoutMillis: Long get() = if (typing || viewOnly) viewConfig.longPressTimeoutMillis else 3_600_000L }
     }
 
     // Continuous in the keyboard height (not a boolean switch) so the toolbar never steps when the keyboard finishes hiding.
@@ -632,135 +679,97 @@ fun EditorScreen(
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().graphicsLayer { alpha = noteAlpha }) {
                 // top bar
                 Row(Modifier.zIndex(1f).padding(horizontal = 24.dp).padding(top = com.nsa.notes.ui.barTop()).height(com.nsa.notes.ui.EditorBar).fadeUp(50), verticalAlignment = Alignment.CenterVertically) {
-                    if (rearrange) {
-                        Box(Modifier.weight(1f))
-                        Box(Modifier.offset(8.dp).size(44.dp).pressable { rearrange = false; flushHistory(); toast("Arrangement saved") }.semantics { contentDescription = "Save arrangement" }, contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { SvgIcon(Ico.Check, size = 20.dp, tint = Color.White, strokeWidth = 3f) }
-                        }
-                    } else {
                         if (LocalEditorEmbedded.current) Box(Modifier.size(44.dp))
-                        else Box(Modifier.offset((-8).dp).size(44.dp).pressable(onClick = ::close), contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+                        else Box(Modifier.offset((-8).dp).size(44.dp).pressable(onClick = ::close).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
                         Box(Modifier.weight(1f))
                         Row(Modifier.offset(10.dp)) {
-                            if (!imeVisible) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); shareSheet = true }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
+                            if (shareShown()) Box(Modifier.size(44.dp).pressable { openShare() }.semantics { contentDescription = "Share" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Share, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                             if (viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); onEdit() }.semantics { contentDescription = "Edit note" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Edit, size = 24.dp, tint = c.ink) }
                             if (folder == null && !viewOnly) Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); folderMenu = true }.semantics { contentDescription = "Choose folder" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.TagIcon, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                             Box(Modifier.size(44.dp).pressable { focusManager.clearFocus(); menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.Palette, size = 22.dp, tint = c.ink, strokeWidth = 1.8f) }
                         }
-                    }
                 }
                 // content
                 // The note scrolls edge to edge, fading out under the top bar and status bar and behind the floating toolbar.
                 // `topSpace` and `barSpace` keep its first line, last line and the focused line clear of both.
                 val paneEdge = if (embedded) 14.dp else 0.dp
-                val noteScroll = rememberScrollState()
                 val topSpace = com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - paneEdge
                 val barSpace = if (viewOnly) 24.dp else gap + 52.dp + 20.dp - paneEdge
+                val viewport = with(density) { (this@BoxWithConstraints.maxHeight - paneEdge * 2).roundToPx() }
+                with(density) { drag.topSpace = topSpace.toPx(); drag.bottomSpace = barSpace.toPx() }
+                LaunchedEffect(drag.held) { if (drag.held != null) drag.scrollAtEdges { viewport } }
+                // For the page only: a text field scrolls inside itself too, and with this it would shift every typed letter by the height of the top bar.
+                val fieldSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides clearOfBars(topSpace, barSpace)) {
                 Column(
                     Modifier.fillMaxSize().padding(vertical = paneEdge).fadeEdges(topSpace, barSpace) { noteScroll.value }
-                        .verticalScroll(noteScroll).padding(horizontal = 24.dp).padding(top = topSpace, bottom = barSpace).fadeUp(100),
-                ) {
+                        .then(drag.gestures(!viewOnly)).verticalScroll(noteScroll).padding(horizontal = 24.dp).padding(top = topSpace, bottom = barSpace).fadeUp(100),
+                ) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides fieldSpec) {
                     if (folder != null) Row(
-                        Modifier.height(40.dp).shadow(7.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !rearrange && !viewOnly) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
+                        Modifier.height(40.dp).shadow(7.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF8A4A1E).copy(alpha = .38f), spotColor = Color(0xFF8A4A1E).copy(alpha = .38f)).clip(RoundedCornerShape(20.dp)).background(if (colorKey.isEmpty()) c.peach else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.9f).compositeOver(c.surface)).pressable(enabled = !viewOnly) { focusManager.clearFocus(); folderMenu = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         com.nsa.notes.ui.FolderIcon(folder.style, 20.dp)
                         T(folder.name, 15f, FontWeight.Normal, c.ink)
                         if (!viewOnly) SvgIcon(Ico.ChevronDown, size = 16.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
-                    // Title
-                    Box(Modifier.padding(top = 14.dp).fillMaxWidth()) {
-                        if (title.isEmpty()) T(if (viewOnly) "Untitled" else "Title", 30f, FontWeight.Medium, Color(0xFFB8A090).let { if (c.dark) c.hint else it }, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
+                    // Title; a note that is only being read shows none when it has none
+                    if (!viewOnly || title.isNotBlank()) Box(Modifier.padding(top = 14.dp).fillMaxWidth()) {
+                        if (title.isEmpty()) T("Title", 30f, FontWeight.Medium, Color(0xFFB8A090).let { if (c.dark) c.hint else it }, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
                         BasicTextField(
-                            title, { title = it.replace("\n", "") }, enabled = !rearrange, readOnly = viewOnly, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
+                            title, { if ('\n' in it) { title = it.replace("\n", ""); toBody() } else title = it }, readOnly = viewOnly, textStyle = style(N.t.poppins, 30f, FontWeight.Medium, c.ink, -0.8f, 1.2f), cursorBrush = SolidColor(c.accent),
                             modifier = Modifier.fillMaxWidth().onFocusChanged { titleFocused = it.isFocused; if (it.isFocused) focusedLine = -1L }.then(if (isNew && title.isEmpty()) Modifier.focusRequester(remember { FocusRequester() }.also { r -> LaunchedEffect(Unit) { delay(350); runCatching { r.requestFocus() } } }) else Modifier),
                             keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = { toBody() }),
                         )
                     }
                     // Body
-                    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val wobble by androidx.compose.animation.core.rememberInfiniteTransition(label = "wobble").animateFloat(
-                            -1f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(230, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "w",
-                        )
-                        if (rearrange) blockRanges().forEachIndexed { bi, r ->
-                            val first = lines[r.first]
-                            androidx.compose.runtime.key(first.id) {
-                                val dragging = r.any { lines[it].id == dragId }
-                                Box(
-                                    Modifier.onGloballyPositioned { tops[first.id] = it.positionInParent().y; heights[first.id] = it.size.height.toFloat() }
-                                        .zIndex(if (dragging) 1f else 0f)
-                                        .graphicsLayer {
-                                            translationY = if (dragging) dragStartTop + dragY - (tops[first.id] ?: dragStartTop) else 0f
-                                            val sc = if (dragging) 1.03f else 1f; scaleX = sc; scaleY = sc
-                                            rotationZ = if (dragging) 0f else wobble * 0.45f * (if (bi % 2 == 0) 1f else -1f)   // tiny "jiggle" while rearranging
-                                        }
-                                        .pointerInput(first.id) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = { dragId = first.id; dragStartTop = tops[first.id] ?: 0f; dragY = 0f },
-                                                onDrag = { ch, amount -> ch.consume(); dragY += amount.y; reorderStep() },
-                                                onDragEnd = { dragId = -1L; dragY = 0f },
-                                                onDragCancel = { dragId = -1L; dragY = 0f },
-                                            )
-                                        },
-                                ) {
-                                    if (first.kind.isText) {
-                                        Row(
-                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dragging) c.peach else c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f))
-                                                .border(1.dp, if (dragging) c.accent else c.outline, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                        ) {
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                r.forEach { ix -> val ln = lines[ix]; androidx.compose.runtime.key(ln.id) { LineRow(ln, false, requester(ln.id), true, dragging, {}, {}, { false }, {}, grouped = true) } }
-                                            }
-                                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
-                                        }
-                                    } else LineRow(first, false, requester(first.id), true, dragging, {}, {}, { false }, {})
-                                }
-                            }
-                        } else lines.forEachIndexed { i, line ->
+                    drag.Items(Modifier.padding(top = 16.dp).onFocusChanged { bodyFocused = it.hasFocus }) {
+                        val shown = drag.order?.let { o -> val byId = lines.associateBy { it.id }; o.mapNotNull { byId[it] } } ?: lines
+                        shown.forEachIndexed { i, line ->
                             androidx.compose.runtime.key(line.id) {
-                                val dragging = dragId == line.id
+                                val held = drag.held == line.id
+                                val picture = line.kind == Kind.Image || line.kind == Kind.Drawing
                                 Box(
-                                    Modifier.onGloballyPositioned { tops[line.id] = it.positionInParent().y; heights[line.id] = it.size.height.toFloat() }
-                                        .then(
-                                            if (!rearrange) Modifier else Modifier.zIndex(if (dragging) 1f else 0f)
-                                                .graphicsLayer { translationY = if (dragging) dragStartTop + dragY - (tops[line.id] ?: dragStartTop) else 0f; val sc = if (dragging) 1.03f else 1f; scaleX = sc; scaleY = sc }
-                                                .pointerInput(line.id) {
-                                                    detectDragGesturesAfterLongPress(
-                                                        onDragStart = { dragId = line.id; dragStartTop = tops[line.id] ?: 0f; dragY = 0f },
-                                                        onDrag = { ch, amount -> ch.consume(); dragY += amount.y; reorderStep() },
-                                                        onDragEnd = { dragId = -1L; dragY = 0f },
-                                                        onDragCancel = { dragId = -1L; dragY = 0f },
-                                                    )
-                                                },
-                                        ),
+                                    Modifier.layoutId(line.id).graphicsLayer {
+                                        if (held) { val k = 1f + 0.03f * drag.lift; scaleX = k; scaleY = k; if (picture) { shadowElevation = 12.dp.toPx() * drag.lift; shape = RoundedCornerShape(18.dp); clip = true } }
+                                    }.then(if (held && picture) Modifier.drawBehind { drawRect(c.surface, alpha = drag.lift) } else Modifier),   // a drawing's card lets its shadow through
                                 ) {
-                                    LineRow(
-                                        line, i == 0 && lines.size == 1 && line.text.isEmpty() && !rearrange && !viewOnly, requester(line.id), rearrange, dragging,
-                                        onChange = { v -> lines.indexOf(line).let { at -> if (at >= 0) onLineChange(at, v) } }, onFocus = { focusedLine = line.id; titleFocused = false },
-                                        onBackspace = { lines.indexOf(line).let { at -> at >= 0 && onBackspaceAtStart(at) } }, onToggleDone = { line.done = !line.done },
-                                        onEdit = { drawing = lines.indexOf(line) },
-                                        onOpenImage = { focusManager.clearFocus(); val names = imageNames(); onViewImage(names, names.indexOf(line.text).coerceAtLeast(0)) },
-                                        onElementMenu = { focusManager.clearFocus(); elementMenu = line.id },
-                                        menuItems = if (elementMenu == line.id) elementMenuItems(line) else null, onDismissMenu = { elementMenu = null },
-                                        onRemove = { pendingRemove = line.id },
-                                        onDividerLongPress = { enterRearrange() },
+                                    // A held text gets a card of its own, a little larger than the text.
+                                    if (held && !picture) Box(
+                                        Modifier.matchParentSize().layout { m, k ->
+                                            val x = 12.dp.roundToPx(); val y = 8.dp.roundToPx()
+                                            val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(k.maxWidth + 2 * x, k.maxHeight + 2 * y))
+                                            layout(k.maxWidth, k.maxHeight) { p.place(-x, -y) }
+                                        }.graphicsLayer { alpha = drag.lift; shadowElevation = 12.dp.toPx() * drag.lift; shape = RoundedCornerShape(18.dp); clip = true }.background(c.surface),
                                     )
+                                    Box(drag.fadeCut(line.id).then(drag.fit(line.id))) {
+                                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides fieldConfig) {
+                                            LineRow(
+                                                line, i == 0 && lines.size == 1 && line.text.isEmpty() && !viewOnly, requester(line.id), held,
+                                                onChange = { v -> lines.indexOf(line).let { at -> if (at >= 0) onLineChange(at, v) } }, onFocus = { focusedLine = line.id; titleFocused = false },
+                                                onBackspace = { lines.indexOf(line).let { at -> at >= 0 && onBackspaceAtStart(at) } }, onToggleDone = { line.done = !line.done },
+                                                onOpenImage = { focusManager.clearFocus(); val names = imageNames(); onViewImage(names, names.indexOf(line.text).coerceAtLeast(0)) },
+                                                onElementMenu = { focusManager.clearFocus(); elementMenu = line.id },
+                                                menuItems = if (elementMenu == line.id) elementMenuItems(line) else null, onDismissMenu = { elementMenu = null },
+                                                onRemove = { pendingRemove = line.id }, onMove = { by -> drag.move(line.id, by) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                         // Tap the empty area under the note to add/continue a line
-                        if (!rearrange && !viewOnly) Box(Modifier.fillMaxWidth().height(160.dp).pressable(scaleDown = 1f) {
+                        if (!viewOnly) Box(Modifier.fillMaxWidth().height(160.dp).pressable(scaleDown = 1f) {
                             val last = lines.lastOrNull()
                             if (last == null || last.text.isNotEmpty() || !last.kind.isText) { val nl = Line(nextId++, Kind.Para, ""); lines.add(nl); focusRequest = nl.id } else focusRequest = last.id
                         })
                     }
-                }
+                } }
                 }
                 // hide-keyboard button
                 androidx.compose.animation.AnimatedVisibility(
-                    imeVisible && !rearrange, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = gap + 52.dp + 10.dp),
+                    imeVisible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = gap + 52.dp + 10.dp),
                     enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.scaleIn(tween(200), 0.8f), exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(120), 0.8f),
                 ) {
                     Box(
@@ -772,8 +781,7 @@ fun EditorScreen(
                 }
                 // toolbar
                 val bar = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = gap)
-                if (rearrange) RearrangeBar(bar, undoStack.isNotEmpty() || (lastRecorded != null && lastRecorded != bodyNow), redoStack.isNotEmpty(), ::undo, ::redo)
-                else if (!viewOnly) Toolbar(
+                if (!viewOnly) Toolbar(
                     bar, tint = if (colorKey.isEmpty()) null else c.tone(FolderStyle.of(colorKey).bg),
                     active = lines.getOrNull(indexOfFocused())?.let { it.fmt + (if (styleMode) "A" else "") + (if (it.kind == Kind.Check) "C" else "") + (if (it.kind == Kind.Bullet) "L" else "") }.orEmpty(),
                     canUndo = undoStack.isNotEmpty() || (lastRecorded != null && lastRecorded != bodyNow), canRedo = redoStack.isNotEmpty(), onUndo = ::undo, onRedo = ::redo,
@@ -789,27 +797,31 @@ fun EditorScreen(
         // Menus & dialogs
         NoteMenu(
             menu, com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - 2.dp,
-            listOf(
+            listOfNotNull(
                 MenuItem(Ico.Pin, if (pinned) "Unpin note" else "Pin note") { pinned = !pinned; menu = false; toast(if (pinned) "Note pinned" else "Note unpinned") },
-                MenuItem(Ico.Share, "Share") { menu = false; shareSheet = true },
+                if (shareShown()) null else MenuItem(Ico.Share, "Share") { menu = false; openShare() },
                 MenuItem(Ico.Lock, if (locked) "Unlock note" else "Lock note") {
                     menu = false
                     scope.launch {
-                        focusManager.clearFocus(); if (unsaved()) persist()   // a new note has to exist before it can be locked
-                        if (id == 0L) toast("Write something first") else onLock(id, !locked)
+                        focusManager.clearFocus(); if (hasContent() && unsaved()) persist()   // a new note has to exist before it can be locked
+                        if (id == 0L || !hasContent()) toast("Write something first") else onLock(id, !locked)
                     }
                 },
                 MenuItem(Ico.Trash, "Delete note", destructive = true) { menu = false; confirmDelete = true },
             ),
             onDismiss = { menu = false },
         )
+        // Decided while the menu is open, so its rows don't jump as it fades out.
+        val canRemove = remember { booleanArrayOf(false) }
+        if (folderMenu) canRemove[0] = folder != null
         NoteMenu(
             folderMenu, com.nsa.notes.ui.barTop() + com.nsa.notes.ui.EditorBar - 2.dp,
             folders.map { f -> MenuItem("", f.name, folderStyle = f.style) { folderId = f.id; folderMenu = false } } +
+                (if (canRemove[0]) listOf(MenuItem(Ico.Close, "Remove from folder") { folderId = -1L; folderMenu = false }) else emptyList()) +
                 MenuItem(Ico.PlusIcon, "New folder") { folderMenu = false; newFolderDialog = true },
             onDismiss = { folderMenu = false },
         )
-        NewFolderDialog(newFolderDialog, { n, st -> newFolderDialog = false; onCreateFolder(n, st) { fid -> folderId = fid } }, { newFolderDialog = false })
+        FolderDialog(newFolderDialog, folders, { n, st -> newFolderDialog = false; onCreateFolder(n, st) { fid -> folderId = fid } }, { newFolderDialog = false })
         ColorSheet(colorSheet, colorKey, { colorKey = it }, { colorSheet = false })
         ActionSheet(
             shareSheet, "Share note", { shareSheet = false },
@@ -834,7 +846,6 @@ fun EditorScreen(
                 onOpen = { openDrawing = it },
             )
         }
-        com.nsa.notes.PlatformBackHandler(rearrange) { rearrange = false; flushHistory() }
         val pr = lines.firstOrNull { it.id == pendingRemove }
         ConfirmDialog(
             pr != null, if (pr?.kind == Kind.Drawing) "Delete this drawing? You can't undo this action." else "Delete this image? You can't undo this action.", "Delete",
@@ -849,7 +860,7 @@ fun EditorScreen(
 }
 
 /** What goes into the picture of a note. */
-private class NoteShot(val title: String, val body: List<Line>, val colorKey: String, val pictures: Map<String, androidx.compose.ui.graphics.ImageBitmap>)
+private class NoteShot(val title: String, val created: String, val body: List<Line>, val colorKey: String, val pictures: Map<String, androidx.compose.ui.graphics.ImageBitmap>)
 
 private const val ShotWidth = 390          // phone width, so the picture looks like the note on a phone
 private const val ShotPixels = 20_000_000f // very long notes get a smaller scale instead of running out of memory
@@ -904,11 +915,13 @@ private fun NotePicture(shot: NoteShot, onDone: (Boolean) -> Unit) {
                 .drawBehind {
                     drawRect(c.bg); drawRect(Brush.verticalGradient(listOf(c.blobE, c.bg.copy(alpha = 0f)), 0f, 460.dp.toPx())); drawRect(tint)
                 }
-                .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 36.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 36.dp),
         ) {
-            if (shot.title.isNotEmpty()) T(shot.title, 30f, FontWeight.Medium, c.ink, family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
-            if (shot.body.isNotEmpty()) Column(Modifier.padding(top = if (shot.title.isEmpty()) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                shot.body.forEach { l -> androidx.compose.runtime.key(l.id) { LineRow(l, false, remember { FocusRequester() }, false, false, {}, {}, { false }, {}) } }
+            // The date has its own line, so a long title keeps the full width.
+            T(shot.created, 13f, FontWeight.Medium, c.ink2, Modifier.align(Alignment.End), maxLines = 1)
+            if (shot.title.isNotEmpty()) T(shot.title, 30f, FontWeight.Medium, c.ink, Modifier.padding(top = 10.dp), family = N.t.poppins, letterSpacing = -0.8f, lineHeight = 1.2f)
+            if (shot.body.isNotEmpty()) Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                shot.body.forEach { l -> androidx.compose.runtime.key(l.id) { LineRow(l, false, remember { FocusRequester() }, false, {}, {}, { false }, {}) } }
             }
         }
     }
@@ -978,19 +991,23 @@ private fun ActionSheet(visible: Boolean, title: String, onDismiss: () -> Unit, 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun LineRow(
-    line: Line, showHint: Boolean, requester: FocusRequester, rearrange: Boolean, dragging: Boolean, onChange: (TextFieldValue) -> Unit, onFocus: () -> Unit,
-    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onEdit: () -> Unit = {}, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {}, grouped: Boolean = false, onDividerLongPress: () -> Unit = {},
+    line: Line, showHint: Boolean, requester: FocusRequester, held: Boolean, onChange: (TextFieldValue) -> Unit, onFocus: () -> Unit,
+    onBackspace: () -> Boolean, onToggleDone: () -> Unit, onOpenImage: () -> Unit = {}, onElementMenu: () -> Unit = {}, onRemove: () -> Unit = {}, onMove: (Int) -> Unit = {},
     menuItems: List<MenuItem>? = null, onDismissMenu: () -> Unit = {},
 ) {
     val c = N.c
     val viewOnly = LocalEditorEmbedded.current
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // Screen readers can't drag.
+    val moves = if (viewOnly) Modifier else Modifier.semantics {
+        customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Move earlier") { onMove(-1); true }, androidx.compose.ui.semantics.CustomAccessibilityAction("Move later") { onMove(1); true })
+    }
     if (line.kind == Kind.Divider) {
         Box(
-            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !rearrange && !viewOnly, onLongClick = onDividerLongPress, onClick = onElementMenu).semantics { contentDescription = "Divider" },
+            Modifier.fillMaxWidth().height(28.dp).combinedClickable(src, null, enabled = !viewOnly, onClick = onElementMenu).then(moves).semantics { contentDescription = "Divider" },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(if (dragging) c.accent else c.outline))
+            Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(if (held) c.accent else c.outline))
             if (menuItems != null) ElementDropdown(menuItems, onDismissMenu)
         }
         return
@@ -1000,21 +1017,12 @@ private fun LineRow(
             if (menuItems != null) ElementDropdown(menuItems, onDismissMenu)
             Box(
                 if (viewOnly) Modifier.combinedClickable(src, null, enabled = line.kind == Kind.Image, onClick = onOpenImage)
-                else Modifier.combinedClickable(src, null, enabled = !rearrange, onLongClick = onDividerLongPress, onClick = onElementMenu),
+                else Modifier.combinedClickable(src, null, onClick = onElementMenu).then(moves),
             ) {
-                if (rearrange) {
-                    // Compact tiles while rearranging so blocks are short and easy to move around.
-                    if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth().height(76.dp), fixedHeight = true)
-                    else Row(
-                        Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp)).background(c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f)).border(1.dp, c.outlineSoft, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) { SvgIcon(Ico.DrawPen2, size = 22.dp, tint = c.accent, strokeWidth = 1.8f); T("Drawing", 15f, FontWeight.Medium, c.ink2) }
-                } else if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth()) else DrawingView(line.text)
+                if (line.kind == Kind.Image) NoteImage(line.text, Modifier.fillMaxWidth()) else DrawingView(line.text)
             }
-            if (viewOnly) Unit else if (!rearrange) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove).semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
+            if (!viewOnly && !held) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)).pressable(scaleDown = 0.85f, onClick = onRemove).semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
                 SvgIcon(Ico.Close, size = 16.dp, tint = c.ink, strokeWidth = 2.4f)
-            } else Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(c.surface.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
-                SvgIcon(Ico.Grip, size = 18.dp, tint = c.muted, strokeWidth = 2f)
             }
         }
         return
@@ -1031,15 +1039,13 @@ private fun LineRow(
         textDecoration = if (deco.isEmpty()) TextDecoration.None else TextDecoration.combine(deco),
         background = if ('h' in line.fmt.substringBefore(';')) hl else Color.Unspecified,
     )
-    val boxMod = if (rearrange && !grouped) Modifier.clip(RoundedCornerShape(16.dp)).background(if (dragging) c.peach else c.surface.copy(alpha = if (c.dark) 0.08f else 0.6f))
-        .border(1.dp, if (dragging) c.accent else c.outline, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp) else Modifier
-    Row(Modifier.fillMaxWidth().then(boxMod), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         when (line.kind) {
             Kind.Check -> {
                 val bg by animateColorAsState(if (line.done) c.accent else Color.Transparent, tween(200), label = "cb")
                 Box(
                     Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(7.dp)).background(bg)
-                        .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(enabled = !rearrange && !viewOnly, scaleDown = 0.85f, onClick = onToggleDone),
+                        .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(enabled = !viewOnly, scaleDown = 0.85f, onClick = onToggleDone),
                     contentAlignment = Alignment.Center,
                 ) { if (line.done) SvgIcon(Ico.Check, size = 14.dp, tint = Color.White, strokeWidth = 3.5f) }
             }
@@ -1049,14 +1055,13 @@ private fun LineRow(
         Box(Modifier.weight(1f)) {
             if (line.text.isEmpty() && showHint) T("Start writing your note...", 17f, FontWeight.Normal, c.hint, lineHeight = 1.6f)
             BasicTextField(
-                guarded(line.value), { nv -> unguard(nv, line.value, onChange, onBackspace) }, enabled = !rearrange, readOnly = viewOnly, keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), textStyle = styled, cursorBrush = SolidColor(c.accent), visualTransformation = remember(line.fmt, hl) { spanTransformation(line.fmt, hl) },
+                guarded(line.value), { nv -> unguard(nv, line.value, onChange, onBackspace) }, readOnly = viewOnly, keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), textStyle = styled, cursorBrush = SolidColor(c.accent), visualTransformation = remember(line.fmt, hl) { spanTransformation(line.fmt, hl) },
                 modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { if (it.isFocused) onFocus() }
                     .onPreviewKeyEvent { e ->
                         if (!viewOnly && e.type == KeyEventType.KeyDown && e.key == Key.Backspace && line.value.selection.collapsed && line.value.selection.start == 0) onBackspace() else false
                     },
             )
         }
-        if (rearrange && !grouped) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { SvgIcon(Ico.Grip, size = 20.dp, tint = c.muted, strokeWidth = 2f) }
     }
 }
 
@@ -1154,22 +1159,6 @@ private fun Toolbar(
     }
 }
 
-/** Shown instead of the toolbar while rearranging: just undo / redo. */
-@Composable
-private fun RearrangeBar(modifier: Modifier, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
-    val c = N.c
-    val shape = RoundedCornerShape(28.dp)
-    Row(
-        modifier.height(52.dp).shadow(8.dp, shape, ambientColor = c.accent.copy(alpha = .10f), spotColor = c.accent.copy(alpha = .10f))
-            .background(c.nav, shape).border(BorderStroke(1.dp, if (c.dark) c.outlineSoft else Color(0xFFF3DFD0)), shape).clip(shape).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        T("Hold and drag to reorder", 13f, FontWeight.Medium, c.muted, modifier = Modifier.padding(horizontal = 10.dp))
-        ToolIcon(Ico.Undo, false, onUndo, Modifier.width(48.dp), enabled = canUndo, label = "Undo")
-        ToolIcon(Ico.Redo, false, onRedo, Modifier.width(48.dp), enabled = canRedo, label = "Redo")
-    }
-}
-
 /** Long-pressing a toolbar button tells the user what it does. */
 private val LocalToolHint = androidx.compose.runtime.compositionLocalOf<(String) -> Unit> { {} }
 
@@ -1180,7 +1169,7 @@ private val toolHints = mapOf(
     "Insert images" to "Insert images: add one or more pictures from your gallery",
     "Draw" to "Draw: sketch or handwrite on a canvas inside the note",
     "Divider" to "Divider: add a line to separate sections",
-    "Note color" to "Note colour: choose a background colour for this note",
+    "Note color" to "Note color: choose a background color for this note",
     "Undo" to "Undo: reverse your last change",
     "Redo" to "Redo: bring back the change you undid",
     "Highlight" to "Highlight: mark the selected text with a highlighter",
@@ -1239,7 +1228,8 @@ private fun ColorSheet(visible: Boolean, selected: String, onPick: (String) -> U
                                 Box(
                                     Modifier.size(48.dp).clip(CircleShape).background(c.tone(st.bg))
                                         .border(if (sel) 2.dp else 1.dp, if (sel) c.accent else c.outlineSoft, CircleShape)
-                                        .pressable(scaleDown = 0.88f) { onPick(st.key) },
+                                        .pressable(scaleDown = 0.88f) { onPick(st.key) }
+                                        .semantics { contentDescription = FolderStyle.names[st.key].orEmpty(); this.selected = sel },
                                     contentAlignment = Alignment.Center,
                                 ) { if (sel) SvgIcon(Ico.Check, size = 20.dp, tint = c.accent, strokeWidth = 3f) }
                             }

@@ -11,6 +11,11 @@ expect fun platformDataStore(): DataStore<Preferences>
 /** Opens the share sheet with [text]. */
 expect fun platformShareText(text: String)
 expect fun platformOpenUrl(url: String)
+/** Where people reach us. Also shown on the web pages in docs/ and on both stores. */
+const val SUPPORT_EMAIL = "notes.app09@gmail.com"
+
+/** Starts an email to [address]. [onProblem] is called when there is no mail app. */
+expect fun platformEmail(address: String, onProblem: () -> Unit)
 
 /** Opens this app's page in the phone's own store (Google Play or the App Store) for a rating. [onProblem] gets a message when it can't. */
 expect fun platformRateApp(onProblem: (String) -> Unit)

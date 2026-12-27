@@ -32,14 +32,17 @@ internal fun pictureFileName(title: String): String =
 /** Decodes a stored picture (already downscaled) or null if the file is missing, e.g. synced from another device. */
 expect suspend fun loadStoredImage(name: String, maxDim: Int = 0): ImageBitmap?
 
-/** Small in-memory cache of decoded pictures (about 24 MB), so scrolling the grid never re-decodes a photo. Main thread only. */
+/** Small in-memory cache of decoded pictures (about 48 MB), so scrolling the grid never re-decodes a photo. Main thread only. */
 object ImageCache {
-    private const val BUDGET = 24 * 1024 * 1024
+    private const val BUDGET = 48 * 1024 * 1024
     private val map = LinkedHashMap<String, ImageBitmap>()
     private var bytes = 0
     private fun size(b: ImageBitmap) = b.width * b.height * 4
 
     fun clear() { map.clear(); bytes = 0 }
+
+    /** The picture if it is already decoded, so a card scrolled back to shows it at once. */
+    fun peek(name: String, maxDim: Int): ImageBitmap? = map["$name@$maxDim"]
 
     suspend fun load(name: String, maxDim: Int): ImageBitmap? {
         val key = "$name@$maxDim"

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
@@ -81,7 +82,8 @@ val LocalReadyImages = androidx.compose.runtime.compositionLocalOf<Map<String, I
 fun NoteImage(name: String, modifier: Modifier = Modifier, fixedHeight: Boolean = false) {
     val c = N.c
     val rev by com.nsa.notes.data.ImageRevision.value.collectAsState()
-    val bmp by produceState<ImageBitmap?>(null, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, if (fixedHeight) 480 else 1200) }
+    val dim = if (fixedHeight) 480 else 1200
+    val bmp by produceState(remember(name) { com.nsa.notes.data.ImageCache.peek(name, dim) }, name, rev) { value = com.nsa.notes.data.ImageCache.load(name, dim) }
     val shape = RoundedCornerShape(if (fixedHeight) 14.dp else 18.dp)
     val b = LocalReadyImages.current[name] ?: bmp
     if (b != null) {
@@ -164,12 +166,15 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit, o
     var color by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PenColors[0]) }
     var width by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(8) }
     var canvasH by remember { mutableStateOf(drawingHeight(strokes.toList()).coerceIn(Strokes.H, MaxDrawH)) }
-    val custom = remember { mutableStateListOf<Long>() }
     var picker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var hue by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.06f) }
     var sat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.85f) }
     var bright by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0.93f) }
+    /** The pen draws with the colour of the sliders, not with one of [PenColors]. */
+    var fromPicker by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val pickedColor = Color.hsv(hue * 360f, sat, bright)
+    // Opening the picker or moving a slider changes the pen at once; there is nothing to confirm.
+    fun usePicked() { fromPicker = true; color = Color.hsv(hue * 360f, sat, bright).toArgb().toLong() and 0xFFFFFFFFL }
     com.nsa.notes.PlatformBackHandler(true) { if (picker) picker = false else onDone(Strokes.encode(strokes.toList())) }   // back keeps the drawing, like notes do
     BoxWithConstraints(Modifier.fillMaxSize().pressable(scaleDown = 1f) {}, contentAlignment = Alignment.TopCenter) {
         val short = maxHeight < 520.dp   // a phone on its side: pens and sizes share one row to leave room for the canvas
@@ -225,19 +230,9 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit, o
             }
             androidx.compose.animation.AnimatedVisibility(picker) {
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    GradientSlider(hue, List(7) { Color.hsv(it * 60f, 1f, 1f) }, { hue = it })
-                    GradientSlider(sat, listOf(Color.hsv(hue * 360f, 0f, bright), Color.hsv(hue * 360f, 1f, bright)), { sat = it })
-                    GradientSlider(bright, listOf(Color.Black, Color.hsv(hue * 360f, sat, 1f)), { bright = it })
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(38.dp).clip(CircleShape).background(pickedColor).border(1.dp, c.outline, CircleShape))
-                        Box(Modifier.weight(1f))
-                        Box(
-                            Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(c.accent).pressable(scaleDown = 0.92f) {
-                                val v = (pickedColor.toArgb().toLong() and 0xFFFFFFFFL); if (v !in custom) custom.add(v); color = v; picker = false
-                            }.padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { T("Use colour", 14f, FontWeight.Bold, Color.White) }
-                    }
+                    GradientSlider(hue, List(7) { Color.hsv(it * 60f, 1f, 1f) }, { hue = it; usePicked() })
+                    GradientSlider(sat, listOf(Color.hsv(hue * 360f, 0f, bright), Color.hsv(hue * 360f, 1f, bright)), { sat = it; usePicked() })
+                    GradientSlider(bright, listOf(Color.Black, Color.hsv(hue * 360f, sat, 1f)), { bright = it; usePicked() })
                 }
             }
             val sizes = @Composable {
@@ -248,18 +243,21 @@ fun DrawSheet(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit, o
                 }
             }
             Row(Modifier.padding(top = 14.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                (PenColors + custom).forEach { col ->
-                    val sel = col == color
+                PenColors.forEach { col ->
+                    val sel = !fromPicker && col == color
                     // Selected: a 2dp accent ring, a 1dp gap, then the colour, so it stays visible even when the colour equals the ring's.
                     Box(
                         Modifier.size(38.dp).border(if (sel) 2.dp else 0.dp, c.accent.copy(alpha = if (sel) 1f else 0f), CircleShape).padding(if (sel) 3.dp else 0.dp)
-                            .pressable(scaleDown = 0.85f) { color = col },
+                            .pressable(scaleDown = 0.85f) { color = col; fromPicker = false; picker = false },
                     ) { Box(Modifier.fillMaxSize().clip(CircleShape).background(if (col == InkRaw) c.ink else Color(col.toInt()))) }
                 }
+                // The rainbow circle opens the sliders; while in use it is simply the picked colour, selected like the others.
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(Brush.sweepGradient(List(7) { Color.hsv(it * 60f, 1f, 1f) }))
-                        .border(if (picker) 3.dp else 1.dp, if (picker) c.accent else c.outline, CircleShape).pressable(scaleDown = 0.85f) { picker = !picker }.semantics { contentDescription = "Colour picker" },
-                )
+                    Modifier.size(38.dp).border(if (fromPicker) 2.dp else 0.dp, c.accent.copy(alpha = if (fromPicker) 1f else 0f), CircleShape).padding(if (fromPicker) 3.dp else 0.dp)
+                        .pressable(scaleDown = 0.85f) { if (fromPicker) picker = !picker else { usePicked(); picker = true } }.semantics { contentDescription = "Color picker"; selected = fromPicker },
+                ) {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).then(if (fromPicker) Modifier.background(pickedColor) else Modifier.background(Brush.sweepGradient(List(7) { Color.hsv(it * 60f, 1f, 1f) }))))
+                }
                 if (short) sizes()
             }
             if (!short) Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { sizes() }

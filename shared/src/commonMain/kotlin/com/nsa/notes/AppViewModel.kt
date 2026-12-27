@@ -81,21 +81,27 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    private var lastSyncError: String? = null
+    /** Set when the user turns Auto Sync on: the next result gets a message. After that syncing is silent, or it would be said on every launch. */
+    private var sayWhenSynced = false
+    private var saidSyncFailed = false
 
     init {
         // Auto Sync: whenever it's on and we're signed in, sync now and again after every local change settles.
         viewModelScope.launch {
             settings.filterNotNull().map { it.autoSync && it.signedIn }.distinctUntilChanged().collectLatest { on ->
                 if (!on) return@collectLatest
-                var first = true
                 combine(notes, trash, folders) { _, _, _ -> }.debounce(1500).collect {
                     runCatching { c.sync.sync() }.onSuccess {
-                        lastSyncError = null
-                        if (first) { first = false; toast("Notes synced") }
+                        if (sayWhenSynced) { sayWhenSynced = false; toast("Notes synced") }
                     }.onFailure { e ->
-                        val m = if (isOffline(e)) "You're offline. Notes will sync when you're back online." else "Couldn't sync your notes right now. We'll try again soon."
-                        if (m != lastSyncError) { lastSyncError = m; toast(m) }
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        val offline = isOffline(e)
+                        // Being offline is normal and sorts itself out, so it is only worth a word right after turning sync on.
+                        if (sayWhenSynced || (!offline && !saidSyncFailed)) {
+                            if (!offline) saidSyncFailed = true
+                            sayWhenSynced = false
+                            toast(if (offline) "You're offline. Notes will sync when you're back online." else "Couldn't sync your notes right now. We'll try again soon.")
+                        }
                     }
                 }
             }
@@ -115,7 +121,7 @@ class AppViewModel : ViewModel() {
     fun setTheme(m: ThemeMode) = viewModelScope.launch { prefs.setTheme(m) }
     fun setNotifications(v: Boolean) = viewModelScope.launch { prefs.setNotifications(v) }
     fun setAutoSync(v: Boolean) = viewModelScope.launch {
-        if (v && !prefs.current().signedIn) toast("Sign in to turn on Auto Sync") else prefs.setAutoSync(v)
+        if (v && !prefs.current().signedIn) toast("Sign in to turn on Auto Sync") else { sayWhenSynced = v; prefs.setAutoSync(v) }
     }
     fun setViewMode(m: ViewMode) = viewModelScope.launch { prefs.setViewMode(m) }
     fun setUserName(name: String) = viewModelScope.launch { prefs.setUserName(name.trim()) }
@@ -176,14 +182,20 @@ class AppViewModel : ViewModel() {
         }.onFailure { toast("That file couldn't be imported. Choose a backup made with this app.") }
     }
     fun deleteForever(ids: List<Long>) = viewModelScope.launch { repo.deleteForever(ids); toast(if (ids.size == 1) "Note deleted" else "${ids.size} notes deleted") }
+    /** A note left with nothing in it goes for good: there is nothing to recover. */
+    fun dropEmptyNote(id: Long) = viewModelScope.launch { repo.deleteForever(listOf(id)) }
     fun emptyTrash() = viewModelScope.launch { repo.emptyTrash() }
     fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { repo.setPinned(id, pinned) }
-    fun setLocked(id: Long, locked: Boolean) = viewModelScope.launch { repo.setLocked(id, locked); toast(if (locked) "Locked. Find it in Profile, under Locked notes" else "Note unlocked") }
+    fun setLocked(id: Long, locked: Boolean) = viewModelScope.launch { repo.setLocked(id, locked); toast(if (locked) "Locked. Find it in Profile, under Locked notes." else "Note unlocked") }
     /** Locks without a message; the "Note locked" page says it instead. */
     fun lockQuietly(id: Long) = viewModelScope.launch { repo.setLocked(id, true) }
     fun markShared(id: Long) = viewModelScope.launch { repo.markShared(id) }
     fun duplicate(id: Long) = viewModelScope.launch { repo.duplicate(id)?.let { toast("Note duplicated") } }
     fun addFolder(name: String, style: String, onCreated: (Long) -> Unit = {}) = viewModelScope.launch { val id = repo.addFolder(name, style); onCreated(id) }
+    fun arrangeFolders(ids: List<Long>) = viewModelScope.launch { repo.arrangeFolders(ids) }
+    fun editFolder(id: Long, name: String, style: String) = viewModelScope.launch { repo.editFolder(id, name, style) }
+    /** Notes and folder go for good, here and (with Auto Sync on) in the cloud. */
+    fun deleteFolder(id: Long) = viewModelScope.launch { withContext(kotlinx.coroutines.NonCancellable) { repo.deleteFolder(id) }; toast("Folder deleted") }
     private val _clearing = MutableStateFlow(false)
     /** True from the final "Clear Data" until the app has started over. */
     val clearing: StateFlow<Boolean> = _clearing.asStateFlow()

@@ -104,11 +104,24 @@ actual suspend fun saveImageToGallery(name: String): Boolean = withContext(Dispa
     true
 }
 
+/** The system's share sheet. An iPad shows it as a popover and closes the app when it isn't told what to point at, so always open it from here. */
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+internal fun openShareSheet(items: List<Any>): Boolean {
+    val root = activeRootViewController() ?: return false
+    val sheet = platform.UIKit.UIActivityViewController(items, null)
+    sheet.popoverPresentationController?.let { pop ->
+        pop.sourceView = root.view
+        pop.sourceRect = root.view.bounds.useContents { platform.CoreGraphics.CGRectMake(size.width / 2, size.height / 2, 1.0, 1.0) }
+        pop.permittedArrowDirections = 0u
+    }
+    root.presentViewController(sheet, animated = true, completion = null)
+    return true
+}
+
 actual fun platformShareImages(names: List<String>) {
-    val root = activeRootViewController() ?: return
     val items = names.mapNotNull { UIImage.imageWithContentsOfFile(imagesDir() + "/" + it) }
     if (items.isEmpty()) return
-    root.presentViewController(platform.UIKit.UIActivityViewController(items, null), animated = true, completion = null)
+    openShareSheet(items)
 }
 
 private fun sharedDir() = platform.Foundation.NSTemporaryDirectory() + "shared"
@@ -134,15 +147,7 @@ actual class TallPicture actual constructor(width: Int, height: Int) {
             val p = dir + "/" + pictureFileName(title)
             if (bytes != null && bytes.toNSData().writeToFile(p, atomically = true)) p else null
         } ?: return false
-        val root = activeRootViewController() ?: return false
-        val sheetVc = platform.UIKit.UIActivityViewController(listOf(NSURL.fileURLWithPath(path)), null)
-        sheetVc.popoverPresentationController?.let { pop ->   // iPad shows it as a popover, which needs a place to point at
-            pop.sourceView = root.view
-            pop.sourceRect = root.view.bounds.useContents { platform.CoreGraphics.CGRectMake(size.width / 2, size.height / 2, 1.0, 1.0) }
-            pop.permittedArrowDirections = 0u
-        }
-        root.presentViewController(sheetVc, animated = true, completion = null)
-        return true
+        return openShareSheet(listOf(NSURL.fileURLWithPath(path)))
     }
 }
 
@@ -194,8 +199,7 @@ actual fun rememberFileExporter(): (name: String, bytes: ByteArray) -> Unit = re
     { name, bytes ->
         val path = platform.Foundation.NSTemporaryDirectory() + name
         bytes.toNSData().writeToFile(path, atomically = true)
-        val root = activeRootViewController()
-        root?.presentViewController(platform.UIKit.UIActivityViewController(listOf(NSURL.fileURLWithPath(path)), null), animated = true, completion = null)
+        openShareSheet(listOf(NSURL.fileURLWithPath(path)))
     }
 }
 

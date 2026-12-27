@@ -1,0 +1,31 @@
+# Android uploads. The iPhone lanes are in iosApp/fastlane. Both use the version in Version.xcconfig.
+default_platform(:android)
+
+platform :android do
+  # fastlane/.env (git-ignored) holds PLAY_JSON_KEY_PATH.
+  def upload(track, status)
+    sh("cd .. && ./gradlew :androidApp:bundleRelease -q")
+    upload_to_play_store(
+      package_name: "com.nsa.notes",
+      json_key: File.expand_path(ENV.fetch("PLAY_JSON_KEY_PATH")),
+      aab: "androidApp/build/outputs/bundle/release/androidApp-release.aab",
+      track: track,
+      release_status: status,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+
+  desc "Build and upload to Google Play internal testing"
+  lane(:internal) { upload("internal", "completed") }
+
+  desc "Build and upload to Google Play production as a draft. Send it out in Play Console"
+  lane(:production) do
+    version = File.read("../Version.xcconfig")[/^MARKETING_VERSION = (.+)$/, 1].strip
+    UI.user_error!("#{version} is a test version. Run the iPhone production command first: it sets the version for both.") unless version.end_with?(".0")
+    upload("production", "draft")
+  end
+end

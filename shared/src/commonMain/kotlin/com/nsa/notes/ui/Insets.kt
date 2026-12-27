@@ -1,5 +1,12 @@
 package com.nsa.notes.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
@@ -39,6 +46,27 @@ fun barTop(): Dp {
 @Composable
 fun titleBarTop(): Dp =
     if (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() > 0.dp) statusTop() + 8.dp else statusTop()
+
+/** Room under something at the bottom of a page with `imePadding`: [rest] normally, less over the keyboard, which already covers the page's edge. */
+@Composable
+fun bottomGap(rest: Dp): Dp {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    return maxOf(minOf(rest, 16.dp), rest + navBottom() - keyboard)
+}
+
+/** Puts the keyboard away on a tap beside the fields and, with [onScroll], when the list is scrolled. */
+@Composable
+fun Modifier.hidesKeyboard(onScroll: Boolean = false): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val scroll = androidx.compose.runtime.remember(focus) { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source == NestedScrollSource.UserInput) focus.clearFocus()
+            return Offset.Zero
+        }
+    } }
+    return pointerInput(focus) { detectTapGestures { focus.clearFocus() } }.then(if (onScroll) Modifier.nestedScroll(scroll) else Modifier)
+}
 
 @Composable
 fun navBottom(): Dp {

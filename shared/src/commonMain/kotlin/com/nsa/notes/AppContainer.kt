@@ -16,7 +16,7 @@ import com.nsa.notes.data.platformDatabaseBuilder
 class AppContainer {
     val database: NotesDatabase = platformDatabaseBuilder().build()
     val prefs = Prefs(platformDataStore())
-    val repo = NotesRepository(database) { prefs.addTombstones(it) }
+    val repo = NotesRepository(database, prefs)
     private val http = createHttpClient()
     val auth = AuthRepository(FirebaseAuthRest(http), prefs)
     val cloud = RealtimeDbRest(http)

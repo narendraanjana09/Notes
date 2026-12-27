@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nsa.notes.ui.Backdrop
@@ -359,7 +361,7 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
             val stageLeft = il + (availW - stageW) / 2
             val dy = ((maxHeight - 844.dp) * 0.3f).coerceAtLeast(0.dp) + (safeTop(28.dp) - 28.dp).coerceAtLeast(0.dp) * 0.6f
             Box(Modifier.align(Alignment.TopStart).offset(stageLeft).width(stageW).fillMaxSize()) {
-                IconButton(Ico.BackBold, onBack, Modifier.offset(16.dp, safeTop(28.dp)), 44.dp, 22.dp, c.ink, 2.6f, if (c.dark) c.peach else Color(0xFFF6E7D8))
+                IconButton(Ico.BackBold, onBack, Modifier.offset(16.dp, safeTop(28.dp)).semantics { contentDescription = "Back" }, 44.dp, 22.dp, c.ink, 2.6f, if (c.dark) c.peach else Color(0xFFF6E7D8))
                 if (showSkip) Box(Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = safeTop(28.dp)).height(44.dp).clip(RoundedCornerShape(22.dp)).pressable(onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     T("Skip", 15f, FontWeight.Bold, c.accentDark)
                 }
@@ -414,7 +416,7 @@ fun WelcomeScreen(busy: Boolean, onBack: () -> Unit, onGoogle: () -> Unit, onApp
                     androidx.compose.foundation.text.BasicText(androidx.compose.ui.text.buildAnnotatedString {
                         val look = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F)), pressedStyle = androidx.compose.ui.text.SpanStyle(color = Color(0xFFB9560F).copy(alpha = .5f)))
                         fun link(text: String, open: () -> Unit) { pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(text, look) { open() }); append(text); pop() }
-                        append("By continuing you agree to our "); link("Terms", onTerms); append(" and "); link("Privacy Policy", onPrivacy)
+                        append("By continuing, you agree to our "); link("Terms", onTerms); append(" and "); link("Privacy Policy", onPrivacy)
                     }, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 340.dp).padding(bottom = 8.dp).fadeUp(700, 600), style = com.nsa.notes.ui.style(N.t.jakarta, 12f, FontWeight.SemiBold, c.muted, lineHeight = 1.5f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                 }
             }

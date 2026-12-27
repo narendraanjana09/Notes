@@ -36,4 +36,6 @@ data class FolderEntity(
     /** One of [FolderStyle] keys. */
     val style: String,
     val createdAt: Long,
+    /** Place on the Folders page. Folders with the same one are listed oldest first. */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 // ---------- text ----------
 
@@ -138,12 +139,27 @@ object EntrancePlayed {
     fun claim(key: String): Boolean { if (played[key] == true) return false; played[key] = true; return true }
 }
 
+/**
+ * Wraps a list so that only the cards it opens with play their entrance. Cards that are scrolled to are simply there:
+ * fading each one in left the page empty while scrolling fast.
+ */
+@Composable
+fun FirstCardsEnter(scrolling: () -> Boolean, content: @Composable () -> Unit) {
+    val play = LocalEntrance.current
+    var entering by remember { androidx.compose.runtime.mutableStateOf(play) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withTimeoutOrNull(1500) { androidx.compose.runtime.snapshotFlow(scrolling).first { it } }
+        entering = false
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalEntrance provides entering, content = content)
+}
+
 /** The design's `fade` keyframes: rises 14px while fading in, staggered by [delayMs]. */
 @Composable
 fun Modifier.fadeUp(delayMs: Int = 0, durationMs: Int = 600, distance: Dp = 14.dp): Modifier {
     val play = LocalEntrance.current
     val progress = remember { Animatable(if (play) 0f else 1f) }
-    LaunchedEffect(Unit) { if (!play) return@LaunchedEffect; delay(delayMs.toLong()); progress.animateTo(1f, tween(durationMs, easing = CssEase)) }
+    LaunchedEffect(play) { if (!play) { progress.snapTo(1f); return@LaunchedEffect }; delay(delayMs.toLong()); progress.animateTo(1f, tween(durationMs, easing = CssEase)) }
     val px = with(LocalDensity.current) { distance.toPx() }
     return this.graphicsLayer { alpha = progress.value; translationY = (1f - progress.value) * px }
 }

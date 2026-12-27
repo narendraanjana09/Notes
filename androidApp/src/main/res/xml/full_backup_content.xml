@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same as data_extraction_rules.xml, for Android 11 and older. -->
+<full-backup-content>
+    <include domain="database" path="notes_v2.db" />
+    <include domain="database" path="notes_v2.db-wal" />
+    <include domain="file" path="notes.preferences_pb" />
+    <include domain="file" path="images/" />
+    <include domain="database" path="notes_db" />
+    <include domain="database" path="notes_db-wal" />
+    <include domain="database" path="notes_db-journal" />
+    <include domain="sharedpref" path="Notes.xml" />
+</full-backup-content>

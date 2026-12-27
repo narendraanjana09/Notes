@@ -22,3 +22,6 @@ build-sim/
 xcuserdata/
 *.xcuserstate
 release/
+fastlane/.env
+fastlane/report.xml
+fastlane/README.md

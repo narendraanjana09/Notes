@@ -19,7 +19,6 @@ import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.currentLocale
 import platform.Foundation.dataTaskWithURL
-import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 
 @OptIn(ExperimentalForeignApi::class)
@@ -45,12 +44,16 @@ actual fun platformDataStore(): DataStore<Preferences> = dataStore
     ).also { dataStore = it }
 
 actual fun platformShareText(text: String) {
-    val root = activeRootViewController() ?: return
-    root.presentViewController(UIActivityViewController(listOf(text), null), animated = true, completion = null)
+    openShareSheet(listOf(text))
 }
 
 actual fun platformOpenUrl(url: String) {
     NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any?>(), null) }
+}
+
+actual fun platformEmail(address: String, onProblem: () -> Unit) {
+    val url = NSURL.URLWithString("mailto:$address") ?: return onProblem()
+    UIApplication.sharedApplication.openURL(url, emptyMap<Any?, Any?>()) { opened -> if (!opened) onProblem() }
 }
 
 /** The App Store page needs Apple's number for the app, which exists only once it is published, so it is looked up by bundle id. */
@@ -66,8 +69,8 @@ actual fun platformRateApp(onProblem: (String) -> Unit) {
             when {
                 id != null -> onMain { platformOpenUrl("https://apps.apple.com/app/id$id?action=write-review") }
                 countries.size > 1 -> look(countries.drop(1))
-                json == null -> onMain { onProblem("Couldn't reach the App Store. Check your connection") }
-                else -> onMain { onProblem("Notes isn't on the App Store yet") }
+                json == null -> onMain { onProblem("Couldn't reach the App Store. Check your connection.") }
+                else -> onMain { onProblem("Notes isn't on the App Store yet.") }
             }
         }.resume()
     }

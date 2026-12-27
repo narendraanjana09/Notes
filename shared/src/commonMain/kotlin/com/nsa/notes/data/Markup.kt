@@ -4,7 +4,7 @@ package com.nsa.notes.data
  * Notes are stored as plain text, one block per line:
  *  `- [ ] x` / `- [x] x` checklist, `- x` bullet, `## x` heading, `---` divider, anything else a paragraph.
  * A line may carry style flags right after its marker: `{u}` underline, `{s}` strikethrough, `{h}` highlight
- * (combinable, e.g. `{us}`). Bold/italic ranges follow a `;` inside the same braces, e.g. `{u;b0-5,i2-4}` (start-end, end exclusive). Legacy notes are plain paragraphs, so they open unchanged.
+ * (combinable, e.g. `{us}`). Ranges of any of these, bold and italic follow a `;` inside the same braces, e.g. `{u;b0-5,h2-4}` (start-end, end exclusive). Legacy notes are plain paragraphs, so they open unchanged.
  */
 sealed interface Block {
     data class Paragraph(val text: String, val fmt: String = "") : Block
@@ -19,7 +19,7 @@ sealed interface Block {
 }
 
 object NoteBody {
-    private val FmtRegex = Regex("^\\{(?=[^}])([ush]{0,3}(?:;[bi0-9,\\-]*)?)\\}")
+    private val FmtRegex = Regex("^\\{(?=[^}])([ush]{0,3}(?:;[biush0-9,\\-]*)?)\\}")
 
     fun parse(body: String): List<Block> = if (body.isEmpty()) emptyList() else body.split('\n').map(::parseLine)
 
@@ -68,7 +68,15 @@ object NoteBody {
         }
     }.trim()
 
-    fun isChecklist(body: String): Boolean = parse(body).any { it is Block.Check }
+    /** Whether any line is a task. Looks only at how lines start, as it runs over every note. */
+    fun isChecklist(body: String): Boolean {
+        var at = 0
+        while (true) {
+            if (body.startsWith("- [ ]", at) || body.startsWith("- [x]", at)) { val next = body.getOrNull(at + 5); if (next == null || next == ' ' || next == '\n') return true }
+            at = body.indexOf('\n', at) + 1
+            if (at == 0) return false
+        }
+    }
 }
 
 /** A pen stroke in a drawing: [argb] colour, [width] in drawing units, [pts] as x,y pairs in a 1000x750 space. */

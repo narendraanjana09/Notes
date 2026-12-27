@@ -34,7 +34,7 @@ fun WhatsNewScreen(version: String, onBack: () -> Unit) = ArticlePage(
         "Pictures and drawings" to "Add photos to a note, or sketch right inside it.",
         "Checklists" to "Turn any line into a task and tick it off.",
         "Folders with colors" to "Sort notes into folders you can recognize at a glance.",
-        "Made for every screen" to "On tablets and foldables your list and the open note sit side by side.",
+        "Made for every screen" to "On tablets and foldables, your list and the open note sit side by side.",
         "Auto Sync" to "Sign in and your notes follow you to your other devices.",
         "Daily reminders" to "A gentle nudge in the morning and evening. Choose either one, both or none.",
     ), onBack,

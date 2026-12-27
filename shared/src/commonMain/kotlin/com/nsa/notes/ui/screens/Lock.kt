@@ -77,11 +77,11 @@ import com.nsa.notes.ui.EditorBar
 import com.nsa.notes.ui.Ico
 import com.nsa.notes.ui.N
 import com.nsa.notes.ui.SvgIcon
-import com.nsa.notes.ui.SvgImage
 import com.nsa.notes.ui.T
 import com.nsa.notes.ui.barTop
 import com.nsa.notes.ui.fadeUp
 import com.nsa.notes.ui.navBottom
+import com.nsa.notes.ui.hidesKeyboard
 import com.nsa.notes.ui.pressable
 import com.nsa.notes.ui.softShadow
 import com.nsa.notes.ui.style
@@ -107,10 +107,10 @@ internal fun CenterBar(title: String, onBack: () -> Unit, trailing: (@Composable
 internal fun BarPage(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Backdrop()
-        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().imePadding()) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().hidesKeyboard().imePadding()) {
             CenterBar(title, onBack, trailing)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 32.dp + navBottom())) { content() }
-            if (bottom != null) Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 36.dp + navBottom())) { bottom() }
+            if (bottom != null) Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = com.nsa.notes.ui.bottomGap(36.dp))) { bottom() }
         }
     }
 }
@@ -212,7 +212,7 @@ fun LockSetupScreen(forNote: Boolean, onBack: () -> Unit, onPhone: () -> Unit, o
                     Box(Modifier.size(44.dp).clip(CircleShape).background(c.cream), contentAlignment = Alignment.Center) { SvgIcon(Ico.DotsBox, size = 24.dp, tint = c.accentDark, strokeWidth = 1.9f) }
                     Display("Create a separate password", 19f, c.ink, Modifier.weight(1f), 1.2f, -0.4f)
                 }
-                T("Adds extra security, but if you forget this password there is no way to recover your locked notes.", 14.5f, FontWeight.Normal, c.ink2, Modifier.padding(top = 12.dp), lineHeight = 1.55f)
+                T("Adds extra security, but if you forget this password, there is no way to recover your locked notes.", 14.5f, FontWeight.Normal, c.ink2, Modifier.padding(top = 12.dp), lineHeight = 1.55f)
                 AccentOutline("Create password", onPassword, Modifier.padding(top = 16.dp).fillMaxWidth())
             }
         }
@@ -352,7 +352,7 @@ fun NoteLockedScreen(onBack: () -> Unit, onView: () -> Unit) {
                 Box(Modifier.align(Alignment.BottomStart).offset((-16).dp, (-8).dp).size(10.dp).graphicsLayer { alpha = 1f - .75f * tw; val k = 1f - .4f * tw; scaleX = k; scaleY = k }.background(Color(0xFFFFB98A), CircleShape))
             }
             Display("Note locked", 28f, c.ink, Modifier.padding(top = 28.dp).fadeUp(250), 1.2f, -0.8f)
-            T("Find it any time in Profile, under Locked notes.", 15f, FontWeight.Normal, c.ink2, Modifier.padding(top = 10.dp).fadeUp(320), align = TextAlign.Center, lineHeight = 1.55f)
+            T("Find it anytime in Profile, under Locked notes.", 15f, FontWeight.Normal, c.ink2, Modifier.padding(top = 10.dp).fadeUp(320), align = TextAlign.Center, lineHeight = 1.55f)
             AccentOutline("View notes", onView, Modifier.padding(top = 28.dp).fadeUp(400), height = 56.dp, size = 17f)
         }
     }
@@ -369,10 +369,8 @@ fun LockedNotesScreen(notes: List<NoteEntity>, folders: List<FolderEntity>, onBa
         Backdrop()
         Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
             CenterBar("Locked notes", onBack)
-            if (sorted.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp).fadeUp(150), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.padding(top = 40.dp).size(180.dp)) { SvgImage(Ico.EmptyIllustration, Modifier.fillMaxSize()) }
-                T("No locked notes yet. Open a note and choose Lock note from its menu to keep it private.", 15f, FontWeight.Normal, c.ink2, Modifier.padding(top = 16.dp).widthIn(max = 280.dp), align = TextAlign.Center, lineHeight = 1.5f)
-            } else {
+            if (sorted.isEmpty()) EmptyList("No locked notes yet. Open a note and choose Lock note from its menu to keep it private.", Modifier.weight(1f))
+            else {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(sorted, key = { it.id }) { n -> LockedCard(n, byId[n.folderId], sorted.indexOf(n)) { onOpen(n.id) } }
                 }
@@ -402,12 +400,14 @@ private fun LockedCard(note: NoteEntity, folder: FolderEntity?, index: Int, onCl
     ) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                T(note.title.ifBlank { "Untitled" }, 18f, FontWeight.Medium, c.ink, Modifier.weight(1f), N.t.poppins, -0.3f, 1.25f, maxLines = 2)
+                // Without a title, what is in the note takes its place.
+                if (note.title.isNotBlank()) T(note.title, 18f, FontWeight.Medium, c.ink, Modifier.weight(1f), N.t.poppins, -0.3f, 1.25f, maxLines = 2)
+                else T(preview, 14f, FontWeight.Normal, c.ink2, Modifier.weight(1f), lineHeight = 1.45f, maxLines = 2)
                 Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = if (c.dark) .14f else .75f)), contentAlignment = Alignment.Center) { SvgIcon(Ico.LockPlain, size = 16.dp, tint = accent, strokeWidth = 2.4f) }
             }
-            if (preview.isNotEmpty()) T(preview, 14f, FontWeight.Normal, c.ink2, Modifier.padding(top = 6.dp), lineHeight = 1.45f, maxLines = 2)
+            if (note.title.isNotBlank() && preview.isNotEmpty()) T(preview, 14f, FontWeight.Normal, c.ink2, Modifier.padding(top = 6.dp), lineHeight = 1.45f, maxLines = 2)
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = if (c.dark) .14f else .75f)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { T(folder?.name ?: "Notes", 12f, FontWeight.Medium, accent, maxLines = 1) }
+                if (folder != null) Box(Modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = if (c.dark) .14f else .75f)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { T(folder.name, 12f, FontWeight.Medium, accent, maxLines = 1) }
                 T(friendlyDate(note.updatedAt), 12f, FontWeight.Normal, c.ink2)
             }
         }

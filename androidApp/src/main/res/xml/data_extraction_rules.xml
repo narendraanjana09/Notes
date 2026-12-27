@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What moves to a new phone (Android 12+): the notes, folders, pictures and settings, and notes of v1 that were not brought over yet.
+     Only these files, so ids that belong to one installation (Firebase, Crashlytics) stay behind. NotesBackupAgent sends them. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="database" path="notes_v2.db" />
+        <include domain="database" path="notes_v2.db-wal" />
+        <include domain="file" path="notes.preferences_pb" />
+        <include domain="file" path="images/" />
+        <include domain="database" path="notes_db" />
+        <include domain="database" path="notes_db-wal" />
+        <include domain="database" path="notes_db-journal" />
+        <include domain="sharedpref" path="Notes.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="notes_v2.db" />
+        <include domain="database" path="notes_v2.db-wal" />
+        <include domain="file" path="notes.preferences_pb" />
+        <include domain="file" path="images/" />
+        <include domain="database" path="notes_db" />
+        <include domain="database" path="notes_db-wal" />
+        <include domain="database" path="notes_db-journal" />
+        <include domain="sharedpref" path="Notes.xml" />
+    </device-transfer>
+    <!-- To and from the iPhone app (Android 16 QPR2+). contentVersion is the version of NotesDatabase; see AppMigrationHandler.swift. -->
+    <cross-platform-transfer platform="ios">
+        <include domain="database" path="notes_v2.db" />
+        <include domain="database" path="notes_v2.db-wal" />
+        <include domain="file" path="notes.preferences_pb" />
+        <include domain="file" path="images/" />
+        <platform-specific-params bundleId="com.nsa.notes.ios" teamId="NMBGRS6RZT" contentVersion="3" />
+    </cross-platform-transfer>
+</data-extraction-rules>

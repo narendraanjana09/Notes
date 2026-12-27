@@ -24,7 +24,7 @@ object ReminderCopy {
         "Quick note?" to "Capture a win from today, big or small.",
     )
     /** What "Send a test reminder" shows: it says it is a test, so nobody takes it for the real one. */
-    val test = "Notes Test Notification" to "Hi this is a test notification from Notes app"
+    val test = "Notes Test Notification" to "Hi, this is a test notification from the Notes app."
 
     /** First name of the signed-in user, set by the app so reminders can greet them. */
     var userName: String = ""

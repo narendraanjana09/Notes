@@ -44,6 +44,13 @@ fun todayHeader(now: Long = nowMillis()): String {
     return "${d.dayOfWeek.full()}, ${d.day} ${d.month.full()}"
 }
 
+/** "12th May, 2026", on a note shared as a picture. */
+fun longDate(millis: Long): String {
+    val d = ldt(millis)
+    val th = if (d.day in 11..13) "th" else when (d.day % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+    return "${d.day}$th ${d.month.full()}, ${d.year}"
+}
+
 /** "2026-12-11", used in backup file names. */
 fun dateStamp(now: Long = nowMillis()): String {
     val d = ldt(now)

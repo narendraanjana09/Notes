@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -61,6 +62,11 @@ class Prefs(private val store: DataStore<Preferences>) {
         val lockRounds = intPreferencesKey("lock_rounds")
         val lockHint = stringPreferencesKey("lock_hint")
         val refreshToken = stringPreferencesKey("refresh_token")
+        val foldersMade = booleanPreferencesKey("folders_made")
+        val personalRecoloured = booleanPreferencesKey("personal_recoloured")
+        val folderOrderAt = longPreferencesKey("folder_order_at")
+        val folderTombs = stringSetPreferencesKey("folder_tombstones")
+        val goneImages = stringSetPreferencesKey("gone_images")
         val tombstones = stringSetPreferencesKey("tombstones")
         val legacyLocalMigrated = booleanPreferencesKey("legacy_local_migrated")
         val legacyCloudMigrated = booleanPreferencesKey("legacy_cloud_migrated")
@@ -135,10 +141,37 @@ class Prefs(private val store: DataStore<Preferences>) {
     suspend fun tombstones(): Set<Long> = store.data.map { p -> p[K.tombstones].orEmpty().mapNotNull { it.toLongOrNull() }.toSet() }.first()
     suspend fun addTombstones(ids: Collection<Long>) = store.edit { it[K.tombstones] = it[K.tombstones].orEmpty() + ids.map(Long::toString) }
 
+    /** True once the default folders were made, so deleting every folder doesn't bring them back. */
+    suspend fun foldersMade() = store.data.first()[K.foldersMade] ?: false
+    suspend fun setFoldersMade() = store.edit { it[K.foldersMade] = true }
+    suspend fun personalRecoloured() = store.data.first()[K.personalRecoloured] ?: false
+    suspend fun setPersonalRecoloured() = store.edit { it[K.personalRecoloured] = true }
+
+    /** Folders deleted or renamed here, by sync key. Only kept while signed in: they are about that account's cloud copy. */
+    suspend fun folderTombs(): Map<String, FolderTomb> = store.data.first()[K.folderTombs].orEmpty().mapNotNull(::parseTomb).toMap()
+    suspend fun addFolderTomb(key: String, tomb: FolderTomb) = store.edit { p ->
+        if (p[K.userUid].isNullOrEmpty()) return@edit
+        p[K.folderTombs] = p[K.folderTombs].orEmpty().filter { parseTomb(it)?.first != key }.toSet() + "${tomb.at}|$key|${tomb.to}"
+    }
+    private fun parseTomb(s: String): Pair<String, FolderTomb>? {
+        val p = s.split('|'); if (p.size != 3) return null
+        return p[1] to FolderTomb(p[0].toLongOrNull() ?: return null, p[2])
+    }
+
+    /** When the folders were last put in a different order, here or on another device; 0 if never. */
+    suspend fun folderOrderAt(): Long = store.data.first()[K.folderOrderAt] ?: 0L
+    suspend fun setFolderOrderAt(at: Long) = store.edit { it[K.folderOrderAt] = at }
+
+    /** Pictures of notes deleted with their folder, still to be removed from the cloud. */
+    suspend fun goneImages(): Set<String> = store.data.first()[K.goneImages].orEmpty()
+    suspend fun addGoneImages(names: Collection<String>) = store.edit { if (!it[K.userUid].isNullOrEmpty() && names.isNotEmpty()) it[K.goneImages] = it[K.goneImages].orEmpty() + names }
+    suspend fun clearGoneImage(name: String) = store.edit { it[K.goneImages] = it[K.goneImages].orEmpty() - name }
+
     suspend fun refreshToken(): String? = store.data.map { it[K.refreshToken] }.first()
 
     suspend fun clearUser() = store.edit {
         it.remove(K.userUid); it.remove(K.userName); it.remove(K.userEmail); it.remove(K.refreshToken); it.remove(K.userPhoto)
+        it.remove(K.folderTombs); it.remove(K.goneImages); it.remove(K.folderOrderAt)
         it[K.autoSync] = false
     }
 }
