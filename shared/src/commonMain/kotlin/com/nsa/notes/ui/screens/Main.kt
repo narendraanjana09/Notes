@@ -486,7 +486,7 @@ fun NotesListScreen(
             val cols = columnsFor(maxWidth.value, settings)
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.padding(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = com.nsa.notes.ui.titleBarTop()).heightIn(min = 56.dp).fadeUp(50), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack).semantics { contentDescription = if (picked != null) "Cancel selection" else "Back" }, contentAlignment = Alignment.Center) {
+                    if (picked != null || !com.nsa.notes.ui.LocalPaneRoot.current) Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.peach).pressable(onClick = onBack).semantics { contentDescription = if (picked != null) "Cancel selection" else "Back" }, contentAlignment = Alignment.Center) {
                         SvgIcon(if (picked != null) Ico.Close else Ico.ChevronLeftBold, size = 24.dp, tint = c.ink, strokeWidth = 2.2f)
                     }
                     Column(Modifier.weight(1f)) {
@@ -564,7 +564,7 @@ fun FoldersScreen(
     Box(Modifier.fillMaxSize().hidesKeyboard(onScroll = true)) {
         Backdrop()
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val cols = maxOf(2, ((maxWidth.value - 48f + 10f) / 170f).toInt()).coerceAtMost(5)
+            val cols = if (LocalListPane.current && maxWidth < 360.dp) 1 else maxOf(2, ((maxWidth.value - 48f + 10f) / 170f).toInt()).coerceAtMost(5)
             com.nsa.notes.ui.FirstCardsEnter({ grid.isScrollInProgress }) { LazyVerticalStaggeredGrid(
                 StaggeredGridCells.Fixed(cols), Modifier.fillMaxSize().imePadding().fadeEdges(com.nsa.notes.ui.statusTop() + 8.dp, 0.dp, 30.dp) { if (grid.firstVisibleItemIndex > 0) 1000 else grid.firstVisibleItemScrollOffset }, state = grid,
                 contentPadding = PaddingValues(start = LocalAdaptive.current.margin, end = LocalAdaptive.current.margin, top = safeTop(40.dp), bottom = com.nsa.notes.ui.listBottomPad() + navBottom()),

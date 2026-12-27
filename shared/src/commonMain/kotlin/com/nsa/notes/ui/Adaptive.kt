@@ -31,3 +31,8 @@ data class Adaptive(
 }
 
 val LocalAdaptive = compositionLocalOf { Adaptive.of(390f) }
+
+/** True inside the right-hand page of a two-pane layout. */
+val LocalPane = compositionLocalOf { false }
+/** True when that page has nothing to go back to, so it shows no back button. */
+val LocalPaneRoot = compositionLocalOf { false }

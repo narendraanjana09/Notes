@@ -246,20 +246,25 @@ fun EditorScreen(
     val c = N.c
     val scope = rememberCoroutineScope()
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    var loaded by rememberSaveable { mutableStateOf(noteId == null) }
+    // The list already holds the note. The view-only pane shows that copy at once: reading it again left the pane blank for a moment at every tap.
+    // The editor page takes only the colour from it and reads the rest, as its last edit may be newer than the list.
+    val known = remember { notes.firstOrNull { it.id == noteId } }
+    val ready = known?.takeIf { viewOnly }
+    var loaded by rememberSaveable { mutableStateOf(noteId == null || ready != null) }
     var id by rememberSaveable { mutableLongStateOf(noteId ?: 0L) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var savedBody by rememberSaveable { mutableStateOf("") }
-    var folderId by rememberSaveable { mutableLongStateOf(initialFolderId ?: -1L) }
-    var pinned by rememberSaveable { mutableStateOf(false) }
-    var locked by rememberSaveable { mutableStateOf(false) }
-    var createdAt by rememberSaveable { mutableLongStateOf(0L) }
-    var sharedAt by rememberSaveable { mutableLongStateOf(0L) }
-    var legacyKey by rememberSaveable { mutableStateOf("") }
-    var colorKey by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf(ready?.title.orEmpty()) }
+    var savedBody by rememberSaveable { mutableStateOf(ready?.body.orEmpty()) }
+    var folderId by rememberSaveable { mutableLongStateOf(ready?.folderId ?: initialFolderId ?: -1L) }
+    var pinned by rememberSaveable { mutableStateOf(ready?.pinned == true) }
+    var locked by rememberSaveable { mutableStateOf(ready?.locked == true) }
+    var createdAt by rememberSaveable { mutableLongStateOf(ready?.createdAt ?: 0L) }
+    var sharedAt by rememberSaveable { mutableLongStateOf(ready?.sharedAt ?: 0L) }
+    var legacyKey by rememberSaveable { mutableStateOf(ready?.legacyKey.orEmpty()) }
+    var colorKey by rememberSaveable { mutableStateOf(known?.color.orEmpty()) }
     var colorSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var nextId by remember { mutableLongStateOf(1L) }
-    val lines = remember { mutableStateListOf<Line>() }
+    val firstLines = remember { ready?.let { n -> NoteBody.parse(n.body).ifEmpty { listOf(Block.Paragraph("")) }.mapIndexed { i, b -> b.toLine(i + 1L) } }.orEmpty() }
+    var nextId by remember { mutableLongStateOf(firstLines.size + 1L) }
+    val lines = remember { mutableStateListOf<Line>().apply { addAll(firstLines) } }
     val undoStack = remember { mutableStateListOf<String>() }
     val redoStack = remember { mutableStateListOf<String>() }
     var lastRecorded by remember { mutableStateOf<String?>(null) }
@@ -298,7 +303,7 @@ fun EditorScreen(
             }
             loaded = true
         }
-        rebuild(savedBody)
+        if (lines.isEmpty()) rebuild(savedBody)
     }
     val folder = folders.firstOrNull { it.id == folderId }
     val bodyNow by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { lines.toList().serialize() } }
@@ -665,7 +670,8 @@ fun EditorScreen(
     val gap = restGap + (8.dp - restGap) * kbFrac
     androidx.compose.runtime.CompositionLocalProvider(LocalToolHint provides toast) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
-        val tint by animateColorAsState(if (colorKey.isEmpty()) Color.Transparent else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
+        // Fades from the same light colour made see-through. Color.Transparent is see-through black, which turned the page grey half way.
+        val tint by animateColorAsState(if (colorKey.isEmpty()) c.bg.copy(alpha = 0f) else c.tone(FolderStyle.of(colorKey).bg).copy(alpha = 0.7f), tween(350), label = "tint")
         val embedded = LocalEditorEmbedded.current
         val (insetL, insetR) = com.nsa.notes.ui.rawSideInsets()
         Box(Modifier.fillMaxSize().let { if (embedded) it.padding(horizontal = 8.dp, vertical = 14.dp).clip(RoundedCornerShape(32.dp)) else it }.drawBehind {
@@ -1042,7 +1048,7 @@ private fun LineRow(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         when (line.kind) {
             Kind.Check -> {
-                val bg by animateColorAsState(if (line.done) c.accent else Color.Transparent, tween(200), label = "cb")
+                val bg by animateColorAsState(if (line.done) c.accent else c.accent.copy(alpha = 0f), tween(200), label = "cb")
                 Box(
                     Modifier.padding(top = 2.dp).size(22.dp).clip(RoundedCornerShape(7.dp)).background(bg)
                         .border(if (line.done) 0.dp else 2.dp, c.checkBorder, RoundedCornerShape(7.dp)).pressable(enabled = !viewOnly, scaleDown = 0.85f, onClick = onToggleDone),
@@ -1183,7 +1189,7 @@ private val toolHints = mapOf(
 @Composable
 private fun ToolLabel(text: String, desc: String, on: Boolean, onClick: () -> Unit, modifier: Modifier, weight: FontWeight, italic: Boolean, deco: TextDecoration, size: Float = 17f) {
     val c = N.c
-    val bg by animateColorAsState(if (on) c.peach else Color.Transparent, tween(180), label = "tl")
+    val bg by animateColorAsState(if (on) c.peach else c.peach.copy(alpha = 0f), tween(180), label = "tl")
     val hint = LocalToolHint.current
     Box(modifier.semantics { contentDescription = desc }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(scaleDown = 0.88f, onLongClick = { hint(toolHints[desc] ?: desc) }, onClick = onClick), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.text.BasicText(
@@ -1196,7 +1202,7 @@ private fun ToolLabel(text: String, desc: String, on: Boolean, onClick: () -> Un
 @Composable
 private fun ToolIcon(icon: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = icon) {
     val c = N.c
-    val bg by animateColorAsState(if (on) c.peach else Color.Transparent, tween(180), label = "tb")
+    val bg by animateColorAsState(if (on) c.peach else c.peach.copy(alpha = 0f), tween(180), label = "tb")
     val hint = LocalToolHint.current
     Box(modifier.semantics { contentDescription = label }.height(40.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressable(enabled = enabled, scaleDown = 0.82f, onLongClick = { hint(toolHints[label] ?: label) }, onClick = onClick), contentAlignment = Alignment.Center) {
         SvgIcon(icon, size = 22.dp, tint = if (on) c.accent else if (enabled) c.ink else c.hint, strokeWidth = 1.8f)

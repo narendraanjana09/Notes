@@ -96,7 +96,7 @@ import kotlinx.coroutines.delay
 internal fun CenterBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val c = N.c
     Box(Modifier.padding(start = 24.dp, end = 24.dp, top = barTop()).height(EditorBar).fillMaxWidth().fadeUp(50), contentAlignment = Alignment.Center) {
-        Box(Modifier.align(Alignment.CenterStart).offset((-8).dp).size(44.dp).pressable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
+        if (!com.nsa.notes.ui.LocalPaneRoot.current) Box(Modifier.align(Alignment.CenterStart).offset((-8).dp).size(44.dp).pressable(onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { SvgIcon(Ico.ChevronLeft, size = 24.dp, tint = c.ink, strokeWidth = 2.2f) }
         Display(title, 22f, c.ink, lineHeight = 1.27f, letterSpacing = -0.5f)
         if (trailing != null) Box(Modifier.align(Alignment.CenterEnd).offset(4.dp)) { trailing() }
     }

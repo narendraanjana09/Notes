@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -76,9 +77,15 @@ import kotlinx.coroutines.delay
 @Composable
 fun Scrim(visible: Boolean, alpha: Float = 0.38f, onDismiss: () -> Unit) {
     com.nsa.notes.PlatformBackHandler(visible) { onDismiss() }   // back closes the menu or dialog, not the page under it
-    AnimatedVisibility(visible, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF2B1A10).copy(alpha = alpha)).clickable(remember { MutableInteractionSource() }, null) { onDismiss() })
-    }
+    val pane = LocalPane.current
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (visible) alpha else 0f, tween(if (visible) 300 else 200), label = "scrim")
+    if (visible || dim > 0f) Box(
+        Modifier.fillMaxSize().drawBehind {
+            // In a two-pane layout the list beside the page is dimmed too, not just this half of the window.
+            val more = if (pane) 3000.dp.toPx() else 0f
+            drawRect(Color(0xFF2B1A10).copy(alpha = dim), androidx.compose.ui.geometry.Offset(-more, 0f), androidx.compose.ui.geometry.Size(size.width + more * 2, size.height))
+        }.then(if (visible) Modifier.clickable(remember { MutableInteractionSource() }, null) { onDismiss() } else Modifier),
+    )
 }
 
 /** Centered confirmation card (design: "Are you sure you want to delete this note?"). */
