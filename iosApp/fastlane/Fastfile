@@ -122,6 +122,10 @@ platform :ios do
       run_precheck_before_submit: false,
       force: true,
     )
+    # upload_to_app_store only picks the build when it also sends it to review, so pick it here.
+    app = Spaceship::ConnectAPI::App.find(APP)
+    uploaded = app.get_builds(filter: { version: build.to_s, "preReleaseVersion.version" => version }).first
+    app.get_edit_app_store_version.select_build(build_id: uploaded.id)
     UI.success("Notes #{version} (#{build}) is on its App Store version. Send it for review in App Store Connect.")
   end
 end
